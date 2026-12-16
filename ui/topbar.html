@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src file: 'unsafe-inline'; script-src file: 'unsafe-inline'">
+<title>Topbar</title>
+<link rel="stylesheet" href="common.css">
+<style>
+:root{ --pl:35px; --pr:142px; --side:150px; --ow:620px; --shift:0px; }
+html[data-platform=darwin]{ --pl:115px; --pr:8px; }
+.bar{position:absolute;left:0;right:0;top:0;height:32px;display:flex;align-items:center;gap:2px;padding:0 var(--pr) 0 var(--pl);
+  background:rgba(var(--accent-rgb),var(--tint));-webkit-app-region:drag}
+button,input{-webkit-app-region:no-drag}
+
+/* search: tombol seperti tab, melebar ke kanan saat diklik */
+.search{position:absolute;left:3px;top:3px;height:26px;width:26px;border-radius:8px;overflow:hidden;z-index:2;
+  display:flex;align-items:center;-webkit-app-region:no-drag;background:rgba(255,255,255,.07);
+  transition:width .3s cubic-bezier(.22,1,.36,1),background .2s}
+html[data-platform=darwin] .search{left:80px}
+.search:hover{background:rgba(255,255,255,.12)}
+.open .search{width:var(--ow);background:rgba(255,255,255,.13)}
+.si{flex:none;width:26px;height:26px;display:grid;place-items:center}
+.si .warn{stroke:#ffb86b}
+#url{flex:1;min-width:0;height:26px;padding:0 12px 0 0;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .2s}
+.open #url{opacity:1;pointer-events:auto;transition-delay:.08s}
+
+.vsep{flex:none;width:1px;height:14px;margin:0 3px;border-radius:1px;background:rgba(255,255,255,.2)}
+.ib{position:relative;flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;opacity:.78;transition:background .15s,opacity .15s}
+.ib:hover:not(:disabled){background:rgba(255,255,255,.1);opacity:1}
+.ib:disabled{opacity:.25;cursor:default}
+.ib.on{opacity:1;color:#f0c6e4}
+#fav.on svg{fill:currentColor}
+.fade{transition:opacity .15s}
+.open .fade{opacity:0;pointer-events:none}
+
+/* tab yang di-pin: ikut bergeser mengikuti searchbar */
+.pins{display:flex;gap:2px;margin-left:4px;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.open .pins{transform:translateX(var(--shift))}
+.pc{position:relative;flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.07);transition:background .15s}
+.pc:hover{background:rgba(255,255,255,.16)}
+.pc.cur{background:rgba(255,255,255,.18)}
+.pc img{width:16px;height:16px;border-radius:4px;object-fit:contain;pointer-events:none}
+
+.title{position:absolute;left:50%;top:0;height:32px;transform:translateX(-50%);display:flex;align-items:center;
+  max-width:calc(100% - 2 * var(--side));pointer-events:none;color:rgba(246,238,244,.78)}
+.title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progress{position:absolute;left:0;right:0;top:31px;height:1px;overflow:hidden;opacity:0;transition:opacity .25s;pointer-events:none}
+.progress::after{content:"";position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,#e7b3d8,transparent);animation:slide 1.1s ease-in-out infinite}
+.loading .progress{opacity:1}
+@keyframes slide{from{left:-30%}to{left:100%}}
+
+/* tombol profil + panel */
+.pf{position:absolute;right:var(--pr);top:5px;margin-right:5px;width:22px;height:22px;border-radius:50%;padding:0;overflow:hidden;z-index:3;-webkit-app-region:no-drag;
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.22);transition:box-shadow .15s,transform .15s}
+.pf:hover{box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
+.av{flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-weight:600;color:#fff;background:#7a4a6e;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.av img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.pp{position:absolute;top:36px;right:calc(var(--pr) + 4px);width:276px;max-height:500px;overflow-y:auto;padding:10px;display:none;z-index:20;
+  opacity:0;transform:translateY(-8px) scale(.98);transform-origin:100% 0;transition:opacity .18s,transform .26s cubic-bezier(.22,1,.36,1);scrollbar-width:thin}
+.pp.shown{opacity:1;transform:none}
+.pp h3{font-size:13px;font-weight:600;margin:2px 2px 8px}
+.prow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:9px;cursor:pointer}
+.prow:hover{background:rgba(255,255,255,.1)}
+.prow.cur{background:rgba(255,255,255,.14)}
+.prow .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow svg{opacity:.7}
+.pib{flex:none;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;opacity:.75}
+.pib:hover{background:rgba(255,255,255,.14);opacity:1}
+.pwrow{display:flex;gap:6px;padding:2px 6px 6px}
+.perr{color:#ffb0b0;font-size:11px;margin:6px 2px 0;min-height:0}
+.perr:empty{display:none}
+.pp .in{margin-top:5px}
+.pp .btn{width:100%;margin-top:6px;text-align:center}
+.pp .two{display:flex;gap:6px}
+.pp .two .btn{margin-top:8px}
+.pp .avbox{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.pp .avbox .col{flex:1;min-width:0}
+.pp .avbox .btn{margin-top:4px;padding:5px 8px}
+.pp .chk{display:flex;align-items:center;gap:8px;margin-top:8px;padding:2px;cursor:pointer}
+.pp .chk i{width:15px;height:15px;border-radius:5px;background:rgba(0,0,0,.3);display:grid;place-items:center}
+.pp .chk.on i{background:#a8689a}
+.pp .danger:hover{background:rgba(190,60,80,.5)!important}
+.pp .hint{color:var(--muted);font-size:11px;line-height:1.5;margin-top:8px}
+/* permintaan izin situs */
+.perm{position:absolute;top:36px;left:50%;width:352px;max-width:calc(100vw - 24px);padding:14px;display:none;z-index:40;
+  opacity:0;transform:translate(-50%,-8px) scale(.98);transform-origin:50% 0;transition:opacity .2s,transform .3s cubic-bezier(.22,1,.36,1)}
+.perm.shown{opacity:1;transform:translate(-50%,0)}
+.perm .pt{display:flex;align-items:center;gap:10px}
+.perm .pic{flex:none;width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.14);display:grid;place-items:center}
+.perm .pic svg{width:17px;height:17px}
+.perm .ptx{min-width:0;line-height:1.45}
+.perm .ptx b{display:block;font-weight:600;word-break:break-all}
+.perm .ptx span{color:var(--muted);font-size:11.5px}
+.perm .pbtns{display:flex;gap:6px;margin-top:12px}
+.perm .pbtns .btn{flex:1;text-align:center;padding:7px 4px}
+/* layar kunci profil */
+#lock{position:fixed;inset:0;display:none;z-index:50;background:rgba(var(--accent-rgb),.985);-webkit-app-region:no-drag}
+html.locked #lock{display:block}
+#lock .drag{position:absolute;left:0;right:0;top:0;height:32px;-webkit-app-region:drag}
+#lock .card{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:260px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#lock .nm{font-size:15px;font-weight:600}
+#lock .in{text-align:center}
+#lock .btn{width:100%;text-align:center}
+#lock .others{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+#lock .oc{display:flex;align-items:center;gap:6px;padding:4px 9px 4px 4px;border-radius:16px;background:rgba(255,255,255,.1)}
+#lock .oc:hover{background:rgba(255,255,255,.18)}
+/* kontrol musik di kanan atas */
+.ss{position:absolute;right:calc(var(--pr) + 32px + var(--mw,0px));top:5px;margin-right:6px;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+  -webkit-app-region:no-drag;z-index:3;opacity:.8;transition:right .4s cubic-bezier(.22,1,.36,1),background .15s,opacity .15s}
+.ss:hover{background:rgba(255,255,255,.14);opacity:1}
+.ss svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ss.ok{color:#9bd8a8;opacity:1}
+.music{position:absolute;right:calc(var(--pr) + 32px);top:3px;height:26px;margin-right:6px;display:flex;align-items:center;gap:1px;padding:0 2px;
+  border-radius:8px;background:rgba(255,255,255,.09);-webkit-app-region:no-drag;z-index:3;
+  opacity:0;transform:translateX(16px) scale(.96);pointer-events:none;
+  transition:opacity .28s,transform .4s cubic-bezier(.22,1,.36,1)}
+.music.on{opacity:1;transform:none;pointer-events:auto}
+.music .mb{flex:none;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;opacity:.8;transition:background .15s,opacity .15s}
+.music .mb:hover{background:rgba(255,255,255,.14);opacity:1}
+.music .mb.on{opacity:1;color:#f0c6e4;background:rgba(255,255,255,.1)}
+.music .mb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.mt{display:flex;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:7px;max-width:170px;min-width:0;opacity:.95}
+.mt:hover{background:rgba(255,255,255,.1)}
+.mt span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.eq{flex:none;display:flex;align-items:flex-end;gap:2px;width:12px;height:12px}
+.eq i{flex:1;height:30%;border-radius:1px;background:#f0c6e4;transition:height .2s}
+.music.playing .eq i{animation:eq .9s ease-in-out infinite}
+.music.playing .eq i:nth-child(2){animation-delay:-.3s;animation-duration:.75s}
+.music.playing .eq i:nth-child(3){animation-delay:-.6s;animation-duration:1.05s}
+@keyframes eq{0%,100%{height:25%}50%{height:100%}}
+
+#tip{position:absolute;top:36px;left:0;transform:translateX(-50%);padding:5px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;
+  background:rgba(var(--accent-rgb),.96);box-shadow:0 2px 10px rgba(0,0,0,.35);opacity:0;transition:opacity .15s}
+#tip.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <div class="search" id="search">
+    <button class="si" id="sbtn" aria-label="Cari atau ketik alamat"></button>
+    <input id="url" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Cari atau ketik alamat">
+  </div>
+  <button class="ib fade" id="back" title="Kembali (Alt+←)"></button>
+  <button class="ib fade" id="reload" title="Muat ulang (Ctrl+R)"></button>
+  <button class="ib fade" id="fav"></button>
+  <span class="vsep fade"></span>
+  <button class="ib fade" id="pin"></button>
+  <div class="pins" id="pins"></div>
+  <div class="title fade"><span id="title"></span></div>
+  <button class="ss" id="ss" title="Screenshot halaman (Ctrl+Shift+S)"></button>
+  <button class="pf" id="pf" title="Profil"></button>
+  <div class="music" id="music">
+    <button class="mb" id="mPrev" title="Sebelumnya"></button>
+    <button class="mt" id="mTitle" title="Putar / jeda"><span class="eq"><i></i><i></i><i></i></span><span class="t" id="mText"></span></button>
+    <button class="mb" id="mNext" title="Berikutnya"></button>
+    <button class="mb" id="mRep" title="Ulangi lagu"></button>
+  </div>
+  <div class="progress"></div>
+</div>
+<div id="tip"></div>
+<div class="pp panel" id="pp"></div>
+<div class="perm panel" id="perm">
+  <div class="pt"><span class="pic" id="permIc"></span><div class="ptx"><b id="permHost"></b><span id="permTxt"></span></div></div>
+  <div class="pbtns"><button class="btn" id="pDeny">Blokir</button><button class="btn" id="pOnce">Sekali ini</button><button class="btn primary" id="pAlways">Selalu izinkan</button></div>
+</div>
+<div id="lock"><div class="drag"></div><div class="card" id="lockCard"></div></div>
+<script src="lib.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+document.documentElement.dataset.platform = host.platform;
+const bar = $('#bar'), url = $('#url'), pinsEl = $('#pins'), tip = $('#tip');
+const rootStyle = document.documentElement.style;
+let state = null, tipTimer, tipWanted = false, tipEl = null;
+const SV = {
+  prev: '<svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 6v12l-10-6z" fill="currentColor"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M5 6v12l10-6z" fill="currentColor"/></svg>',
+  rep: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+};
+$('#mPrev').innerHTML = SV.prev; $('#mNext').innerHTML = SV.next; $('#mRep').innerHTML = SV.rep;
+const music = $('#music');
+$('#mPrev').onclick = () => host.send('media:cmd', 'prev');
+$('#mNext').onclick = () => host.send('media:cmd', 'next');
+$('#mRep').onclick = () => host.send('media:cmd', 'repeat');
+$('#mTitle').onclick = () => host.send('media:cmd', 'toggle');
+let musicShown = false;
+function renderMusic() {
+  const m = state && state.media;
+  if (m) {
+    $('#mText').textContent = m.title || 'Memutar...';
+    $('#mTitle').title = (m.artist ? m.artist + ' — ' : '') + (m.title || '') + ' (klik: putar/jeda)';
+    music.classList.toggle('playing', !!m.playing);
+    $('#mRep').classList.toggle('on', !!m.loop);
+  }
+  if (!!m !== musicShown) { musicShown = !!m; requestAnimationFrame(() => music.classList.toggle('on', musicShown)); }
+  layoutBar();
+}
+$('#back').innerHTML = UI.icon('back');
+const cur = () => state && state.tabs.find((x) => x.id === state.activeId);
+const clip = (s, n) => { const a = [...String(s || '')]; return a.length > n ? a.slice(0, n).join('') + '...' : a.join(''); };
+
+function setSearchIcon() {
+  const open = bar.classList.contains('open');
+  const u = cur() ? cur().url : '';
+  const id = open && u.startsWith('https://') ? 'lock' : open && u.startsWith('http://') ? 'warn' : 'search';
+  $('#sbtn').innerHTML = UI.icon(id);
+  $('#sbtn').firstChild.classList.toggle('warn', id === 'warn');
+}
+
+/* lebar search saat terbuka + geseran pin */
+function layoutBar() {
+  const pr = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--pr')) || 142;
+  const pinsW = pinsEl.offsetWidth;
+  const mus = musicShown ? music.offsetWidth + 6 : 0;
+  document.documentElement.style.setProperty('--mw', mus + 'px');
+  const mw = mus + 32 + 28;
+  const ow = Math.max(140, Math.min(620, innerWidth - pr - pinsW - mw - 70));
+  rootStyle.setProperty('--ow', ow + 'px');
+  rootStyle.setProperty('--shift', Math.max(0, 3 + ow + 8 - pinsEl.offsetLeft) + 'px');
+  rootStyle.setProperty('--side', Math.max(150, pinsEl.offsetLeft + pinsW + 12, pr + mw + 12) + 'px');
+}
+window.addEventListener('resize', layoutBar);
+
+/* ---------- pin ---------- */
+function renderPins() {
+  const pins = state.pins;
+  const keep = new Set(pins.map((p) => p.id));
+  [...pinsEl.children].forEach((c) => { if (!keep.has(c.dataset.id)) c.remove(); });
+  if (tipEl && !tipEl.isConnected) hideTip();
+  pins.forEach((p, i) => {
+    let el = [...pinsEl.children].find((c) => c.dataset.id === p.id);
+    if (!el) {
+      el = document.createElement('button');
+      el.className = 'pc'; el.dataset.id = p.id;
+      el.innerHTML = '<span class="ic"></span><span class="badge"></span>';
+      el.addEventListener('click', () => host.send('pin:open', p.id));
+      el.addEventListener('contextmenu', (e) => { e.preventDefault(); host.send('pin:remove', p.id); });
+      el.addEventListener('mouseenter', () => showTip(el));
+      el.addEventListener('mouseleave', hideTip);
+    }
+    el._title = p.title;
+    if (el._fav !== p.favicon) {
+      el._fav = p.favicon;
+      const ic = el.querySelector('.ic'); ic.innerHTML = '';
+      if (p.favicon) {
+        const img = new Image(); img.alt = '';
+        img.onerror = () => { ic.innerHTML = UI.icon('globe'); };
+        img.src = p.favicon; ic.appendChild(img);
+      } else ic.innerHTML = UI.icon('globe');
+    }
+    el.querySelector('.badge').textContent = p.badge > 0 ? (p.badge > 9 ? '9+' : String(p.badge)) : '';
+    el.classList.toggle('cur', p.id === state.pinnedId);
+    if (pinsEl.children[i] !== el) pinsEl.insertBefore(el, pinsEl.children[i] || null);
+  });
+}
+function showTip(el) {
+  clearTimeout(tipTimer);
+  tipEl = el;
+  tip.textContent = clip(el._title, 12);
+  const r = el.getBoundingClientRect();
+  const half = tip.offsetWidth / 2;
+  tip.style.left = Math.min(innerWidth - half - 6, Math.max(half + 6, r.left + r.width / 2)) + 'px';
+  tipWanted = true;
+  sizeUi();
+  setTimeout(() => { if (tipWanted) tip.classList.add('on'); }, 40);
+}
+function hideTip() {
+  tipEl = null; tipWanted = false; tip.classList.remove('on');
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => { if (!tipWanted) sizeUi(); }, 180);
+}
+let ppOpen = false;
+let permOpen = false;
+function sizeUi() {
+  let h = tipWanted ? 72 : 32;
+  if (ppOpen) h = Math.max(h, Math.ceil($('#pp').offsetHeight) + 46);
+  if (permOpen) h = Math.max(h, Math.ceil($('#perm').offsetHeight) + 46);
+  host.send('view:size', { w: innerWidth, h });
+}
+
+/* tooltip pin: area drag tidak mengirim mouseleave, jadi cek posisi kursor dari main + beberapa pemicu lain */
+function overPin(x, y) {
+  return [...pinsEl.children].some((c) => { const r = c.getBoundingClientRect(); return x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1; });
+}
+host.on('cursor', (p) => { if (tipWanted && p && !overPin(p.x, p.y)) hideTip(); });
+document.documentElement.addEventListener('mousemove', (e) => { if (tipWanted && !e.target.closest('.pc')) hideTip(); });
+document.documentElement.addEventListener('mouseleave', hideTip);
+window.addEventListener('blur', hideTip);
+document.addEventListener('visibilitychange', hideTip);
+
+function render() {
+  if (!state) return;
+  const t = cur();
+  rootStyle.setProperty('--accent-rgb', UI.hexToRgb(state.settings.accent));
+  rootStyle.setProperty('--tint', String(state.settings.tint / 100));
+  $('#back').disabled = !state.canGoBack;
+  const loading = !!(t && t.loading);
+  bar.classList.toggle('loading', loading);
+  $('#reload').innerHTML = UI.icon(loading ? 'close' : 'reload');
+  $('#title').textContent = t ? t.title : '';
+
+  const http = !!(t && /^https?:\/\//i.test(t.url));
+  const saved = http && state.favorites.folders.some((f) => f.items.some((i) => i.url === t.url));
+  const fav = $('#fav');
+  fav.disabled = !http; fav.classList.toggle('on', saved);
+  fav.innerHTML = UI.icon('star');
+  fav.title = saved ? 'Sudah di favorit (klik untuk ubah)' : 'Tambah ke favorit (Ctrl+D)';
+
+  const pin = $('#pin'), pinned = !!state.pinnedId;
+  pin.disabled = !http || (!pinned && state.pinsFull);
+  pin.classList.toggle('on', pinned);
+  pin.innerHTML = UI.icon(pinned ? 'pinoff' : 'pin');
+  pin.title = pinned ? 'Lepas pin' : state.pinsFull ? 'Maksimal 5 pin' : 'Pin tab ini ke bar atas';
+
+  renderPins();
+  renderMusic();
+  renderProfileBtn();
+  renderLock();
+  setSearchIcon();
+  layoutBar();
+}
+
+function openSearch() {
+  if (bar.classList.contains('open')) { url.focus(); return; }
+  const t = cur();
+  url.value = t ? t.url : '';
+  layoutBar();
+  bar.classList.add('open');
+  setSearchIcon();
+  url.focus();
+  requestAnimationFrame(() => url.select());
+}
+function closeSearch() { bar.classList.remove('open'); setSearchIcon(); }
+
+$('#sbtn').addEventListener('mousedown', (e) => { e.preventDefault(); openSearch(); });
+url.addEventListener('blur', closeSearch);
+url.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { host.send('nav:go', url.value); url.blur(); }
+  else if (e.key === 'Escape') url.blur();
+});
+
+function openAddFav() {
+  const b = $('#fav');
+  if (b.disabled) return;
+  host.send('favs:open-add', { x: b.getBoundingClientRect().left });
+}
+$('#back').onclick = () => host.send('nav:back');
+$('#reload').onclick = () => host.send('nav:reload');
+$('#fav').onclick = openAddFav;
+$('#pin').onclick = () => host.send('pin:toggle');
+
+/* ================= screenshot ================= */
+const ssBtn = $('#ss');
+ssBtn.innerHTML = UI.icon('camera');
+ssBtn.onclick = () => host.send('shot:take');
+host.on('shot:done', () => {
+  ssBtn.classList.add('ok'); ssBtn.innerHTML = UI.icon('check');
+  setTimeout(() => { ssBtn.classList.remove('ok'); ssBtn.innerHTML = UI.icon('camera'); }, 1400);
+});
+
+/* ================= izin situs ================= */
+let permId = null;
+const permEl = $('#perm');
+host.on('perm:ask', (d) => {
+  permId = d.id;
+  $('#permHost').textContent = d.host;
+  $('#permTxt').textContent = 'ingin menggunakan ' + d.keys.join(' dan ');
+  $('#permIc').innerHTML = UI.icon(d.keys.some((k) => k === 'kamera') ? 'camera' : d.keys.includes('lokasi') ? 'map' : d.keys.includes('notifikasi') ? 'bell' : 'lock');
+  permOpen = true;
+  permEl.style.display = 'block';
+  sizeUi();
+  setTimeout(() => { if (permOpen) permEl.classList.add('shown'); }, 80);
+});
+function closePerm() {
+  if (!permOpen) return;
+  permOpen = false; permEl.classList.remove('shown');
+  setTimeout(() => { if (!permOpen) { permEl.style.display = 'none'; sizeUi(); } }, 240);
+}
+host.on('perm:close', (d) => { if (d.id === permId) closePerm(); });
+const answer = (a) => { host.send('perm:answer', { id: permId, answer: a }); closePerm(); };
+$('#pDeny').onclick = () => answer('deny');
+$('#pOnce').onclick = () => answer('once');
+$('#pAlways').onclick = () => answer('always');
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && permOpen) answer('deny'); });
+
+/* ================= profil ================= */
+let profs = [], ppView = 'list', draft = null, pwOpen = null, perr = '', picking = false, lockTarget = null, lockErr = '';
+const pp = $('#pp'), pf = $('#pf');
+const activeProf = () => profs.find((p) => state && p.id === state.activeProfile) || profs[0] || null;
+function avEl(p, size) {
+  const d = document.createElement('div');
+  d.className = 'av'; d.style.width = d.style.height = size + 'px'; d.style.fontSize = Math.round(size * 0.46) + 'px';
+  if (p && p.avatar) { const i = new Image(); i.alt = ''; i.src = p.avatar; d.appendChild(i); }
+  else { d.style.background = (p && p.color) || '#7a4a6e'; d.textContent = ((p && p.name) || '?').trim().charAt(0).toUpperCase(); }
+  return d;
+}
+const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const pwInput = (ph) => { const i = mk('input', 'in'); i.type = 'password'; i.placeholder = ph; i.autocomplete = 'off'; i.spellcheck = false; i.maxLength = 64; return i; };
+
+let pfKey = '';
+function renderProfileBtn() {
+  const p = activeProf();
+  const key = p ? p.id + p.name + p.color + p.avatar.length : '';
+  if (key === pfKey) return;
+  pfKey = key;
+  pf.innerHTML = '';
+  if (p) pf.appendChild(avEl(p, 22));
+  pf.title = p ? 'Profil: ' + p.name : 'Profil';
+}
+host.on('profiles:data', (list) => {
+  profs = list;
+  renderProfileBtn(); renderLock();
+  if (ppOpen) renderPP();
+});
+
+function renderPP() {
+  pp.innerHTML = '';
+  if (ppView === 'list') {
+    pp.append(mk('h3', '', 'Profil'));
+    profs.forEach((p) => {
+      const cur = state && p.id === state.activeProfile;
+      const row = mk('div', 'prow' + (cur ? ' cur' : ''));
+      row.append(avEl(p, 26), mk('span', 'nm', p.name));
+      if (p.hasPass) { const l = mk('span'); l.innerHTML = UI.icon('lock'); row.append(l); }
+      if (cur) { const c = mk('span'); c.innerHTML = UI.icon('check'); row.append(c); }
+      const ed = mk('button', 'pib'); ed.innerHTML = UI.icon('pencil'); ed.title = 'Ubah profil';
+      ed.onclick = (e) => { e.stopPropagation(); draft = { mode: 'edit', id: p.id, name: p.name, avatar: p.avatar, hasPass: p.hasPass, rmPass: false }; ppView = 'form'; perr = ''; renderPP(); };
+      row.append(ed);
+      row.onclick = () => {
+        if (cur) return;
+        perr = '';
+        if (p.hasPass) { pwOpen = pwOpen === p.id ? null : p.id; renderPP(); const i = pp.querySelector('.pwrow input'); if (i) i.focus(); }
+        else host.send('profile:switch', { id: p.id });
+      };
+      pp.append(row);
+      if (pwOpen === p.id) {
+        const w = mk('div', 'pwrow'); const i = pwInput('Password'); const b = mk('button', 'btn primary', 'Buka');
+        b.style.width = 'auto'; b.style.marginTop = '5px';
+        const go = () => host.send('profile:switch', { id: p.id, password: i.value });
+        b.onclick = go; i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+        w.append(i, b); pp.append(w);
+      }
+    });
+    pp.append(mk('div', 'perr', perr));
+    const nb = mk('button', 'btn'); nb.innerHTML = UI.icon('plus') + ' Profil baru';
+    nb.onclick = () => { draft = { mode: 'new', name: '', avatar: '', hasPass: false }; ppView = 'form'; perr = ''; renderPP(); };
+    pp.append(nb);
+  } else {
+    const d = draft, edit = d.mode === 'edit';
+    pp.append(mk('h3', '', edit ? 'Ubah profil' : 'Profil baru'));
+    const box = mk('div', 'avbox'); const prev = mk('div'); prev.id = 'avPrev';
+    const col = mk('div', 'col');
+    const up = mk('button', 'btn'); up.innerHTML = UI.icon('camera') + ' Unggah foto';
+    up.onclick = () => { picking = true; host.send('profile:pick-avatar'); };
+    const rm = mk('button', 'btn', 'Hapus foto'); rm.onclick = () => { d.avatar = ''; drawPrev(); };
+    col.append(up, rm); box.append(prev, col); pp.append(box);
+    const drawPrev = () => { prev.innerHTML = ''; prev.append(avEl({ name: nameI.value || d.name || '?', avatar: d.avatar, color: (profs.find((x) => x.id === d.id) || {}).color }, 56)); };
+    const nameI = mk('input', 'in'); nameI.placeholder = 'Nama profil'; nameI.maxLength = 24; nameI.value = d.name; nameI.spellcheck = false;
+    nameI.oninput = () => { d.name = nameI.value; if (!d.avatar) drawPrev(); };
+    pp.append(nameI);
+    let curI = null, newI;
+    if (edit && d.hasPass) { curI = pwInput('Password saat ini (wajib)'); pp.append(curI); }
+    newI = pwInput(edit ? (d.hasPass ? 'Password baru (kosong = tetap)' : 'Tambah password (opsional)') : 'Password (opsional)');
+    pp.append(newI);
+    let chk = null;
+    if (edit && d.hasPass) {
+      chk = mk('div', 'chk' + (d.rmPass ? ' on' : '')); const bx = mk('i'); chk.append(bx, mk('span', '', 'Hapus password'));
+      chk.onclick = () => { d.rmPass = !d.rmPass; chk.classList.toggle('on', d.rmPass); bx.innerHTML = d.rmPass ? UI.icon('check') : ''; };
+      bx.innerHTML = d.rmPass ? UI.icon('check') : '';
+      pp.append(chk);
+    }
+    pp.append(mk('div', 'hint', 'Password hanya mengunci pembukaan profil di aplikasi ini, bukan enkripsi data. Lupa password = profil tidak bisa dibuka.'));
+    pp.append(mk('div', 'perr', perr));
+    const two = mk('div', 'two');
+    const cancel = mk('button', 'btn', 'Batal'); cancel.onclick = () => { ppView = 'list'; perr = ''; renderPP(); };
+    const save = mk('button', 'btn primary', 'Simpan');
+    save.onclick = () => {
+      const base = { name: nameI.value, avatar: d.avatar };
+      if (edit) host.send('profile:update', { ...base, id: d.id, password: curI ? curI.value : '', newPassword: newI.value, removePassword: !!d.rmPass });
+      else host.send('profile:create', { ...base, password: newI.value });
+    };
+    two.append(cancel, save); pp.append(two);
+    if (edit && state && d.id !== state.activeProfile) {
+      const del = mk('button', 'btn danger', 'Hapus profil');
+      let armed = false;
+      del.onclick = () => {
+        if (!armed) { armed = true; del.textContent = 'Klik lagi: hapus profil + datanya'; setTimeout(() => { armed = false; del.textContent = 'Hapus profil'; }, 3000); return; }
+        host.send('profile:delete', { id: d.id, password: curI ? curI.value : '' });
+      };
+      pp.append(del);
+    }
+    drawPrev();
+    setTimeout(() => nameI.focus(), 0);
+  }
+  sizeUi();
+}
+function openPP() {
+  if (ppOpen) return;
+  ppOpen = true; ppView = 'list'; pwOpen = null; perr = '';
+  hideTip();
+  renderPP();
+  pp.style.display = 'block';
+  host.send('view:focus');
+  sizeUi();
+  setTimeout(() => { if (ppOpen) pp.classList.add('shown'); }, 90);
+}
+function closePP() {
+  if (!ppOpen) return;
+  ppOpen = false; picking = false;
+  pp.classList.remove('shown');
+  setTimeout(() => { if (!ppOpen) { pp.style.display = 'none'; pp.innerHTML = ''; sizeUi(); } }, 230);
+}
+pf.addEventListener('click', () => (ppOpen ? closePP() : openPP()));
+new ResizeObserver(() => { if (ppOpen) sizeUi(); }).observe(pp);
+document.addEventListener('mousedown', (e) => { if (ppOpen && !pp.contains(e.target) && !pf.contains(e.target)) closePP(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ppOpen) closePP(); });
+window.addEventListener('blur', () => { if (!picking) closePP(); });
+window.addEventListener('focus', () => { setTimeout(() => { picking = false; }, 300); });
+host.on('profile:avatar', (url) => { picking = false; if (draft) { draft.avatar = url; if (ppOpen && ppView === 'form') renderPP(); host.send('view:focus'); } });
+host.on('profile:result', (r) => {
+  if (r.op === 'avatar') { picking = false; if (!r.ok && !r.canceled) { perr = r.error || 'Gagal'; if (ppOpen) renderPP(); } host.send('view:focus'); return; }
+  if (state && state.locked) { lockErr = r.ok ? '' : (r.error || 'Gagal'); $('#lockCard')._dirty = true; renderLock(); $('#lockCard')._dirty = false; return; }
+  if (!r.ok) { perr = r.error || 'Gagal'; if (ppOpen) renderPP(); return; }
+  if (r.op === 'switch') { closePP(); return; }
+  ppView = 'list'; perr = ''; pwOpen = null; if (ppOpen) renderPP();
+});
+
+/* layar kunci (profil berpassword saat aplikasi dibuka) */
+function renderLock() {
+  const on = !!(state && state.locked);
+  document.documentElement.classList.toggle('locked', on);
+  if (!on) { lockTarget = null; return; }
+  const card = $('#lockCard');
+  if (card.contains(document.activeElement) && card._id === (lockTarget || state.activeProfile) && !card._dirty) return;
+  const id = lockTarget && profs.some((p) => p.id === lockTarget) ? lockTarget : state.activeProfile;
+  const p = profs.find((x) => x.id === id);
+  if (!p) return;
+  card._id = id; card.innerHTML = '';
+  card.append(avEl(p, 72), mk('div', 'nm', p.name));
+  const i = pwInput('Password'); card.append(i);
+  const go = () => host.send('profile:switch', { id, password: i.value });
+  i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  const b = mk('button', 'btn primary', 'Buka'); b.onclick = go; card.append(b);
+  card.append(mk('div', 'perr', lockErr));
+  const others = profs.filter((x) => x.id !== id);
+  if (others.length) {
+    const o = mk('div', 'others');
+    others.forEach((x) => {
+      const c = mk('button', 'oc'); c.append(avEl(x, 22), mk('span', '', x.name));
+      c.onclick = () => { lockErr = ''; if (x.hasPass) { lockTarget = x.id; renderLock(); } else host.send('profile:switch', { id: x.id }); };
+      o.append(c);
+    });
+    card.append(o);
+  }
+  setTimeout(() => i.focus(), 0);
+}
+
+host.on('state', (s) => { state = s; render(); });
+host.on('focus-address', openSearch);
+host.on('open-add-fav', openAddFav);
+host.send('ui:ready');
+</script>
+</body>
+</html>

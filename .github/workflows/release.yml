@@ -1,0 +1,48 @@
+# Rilis otomatis Tic: tiap Senin memeriksa Electron (mesin Chromium) terbaru DALAM major yang sama.
+# Bila ada, versi aplikasi dinaikkan (patch), di-build, dan dirilis ke GitHub Releases;
+# browser yang terpasang lalu mengunduhnya sendiri dan menanyakan restart.
+# Manual: tab Actions > "Rilis otomatis" > Run workflow (membangun & merilis versi di package.json).
+name: Rilis otomatis
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Naikkan Electron bila ada (major tetap)
+        id: bump
+        shell: bash
+        run: |
+          cur=$(node -p "require('./package.json').devDependencies.electron.replace(/^[^0-9]*/, '')")
+          major=${cur%%.*}
+          latest=$(npm view "electron@^$major" version --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const v=JSON.parse(d);console.log(Array.isArray(v)?v[v.length-1]:v)})")
+          echo "Electron sekarang=$cur terbaru=$latest"
+          if [ "$cur" != "$latest" ]; then
+            npm install --save-dev --save-exact "electron@$latest" --package-lock-only
+            npm version patch --no-git-tag-version
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Pasang dependensi
+        run: npm install
+      - name: Build & rilis
+        if: steps.bump.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run release
+      - name: Simpan kenaikan versi
+        if: steps.bump.outputs.changed == 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "Naikkan Electron dan versi otomatis"
+          git push

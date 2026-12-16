@@ -1,0 +1,38 @@
+:root{ --accent-rgb:66,47,62; --tint:.55; --text:#f6eef4; --muted:rgba(246,238,244,.6); }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:transparent;overflow:hidden;
+  font:12.5px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);user-select:none}
+svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+button,input{font:inherit;color:inherit;border:none;outline:none;background:none}
+button{cursor:pointer}
+
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.015)),rgba(var(--accent-rgb),.93);
+  border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.42)}
+.btn{padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.1);transition:background .15s}
+.btn:hover{background:rgba(255,255,255,.18)}
+.btn.primary{background:rgba(255,255,255,.2)}
+.btn.primary:hover{background:rgba(255,255,255,.3)}
+.in{background:rgba(0,0,0,.28);border-radius:8px;padding:6px 9px;min-width:0;width:100%}
+.in:focus{background:rgba(0,0,0,.4)}
+.in::placeholder{color:rgba(246,238,244,.4)}
+.lbl{font-size:11px;color:var(--muted);margin:10px 0 5px}
+
+/* editor folder */
+.editor .ed-title{font-weight:600;margin-bottom:8px}
+.ed-prev{display:flex;align-items:center;gap:8px}
+.chipf{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center}
+.ed-icons{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.ed-icons button{height:30px;border-radius:7px;display:grid;place-items:center;background:rgba(255,255,255,.06)}
+.ed-icons button:hover{background:rgba(255,255,255,.14)}
+.ed-icons button.on{background:rgba(255,255,255,.28)}
+.ed-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:12px}
+
+/* color picker */
+.cp{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.cp .sw{width:20px;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.cp .sw.on{box-shadow:inset 0 0 0 2px #fff}
+.cp .hex{width:78px;padding:4px 7px;font-size:11.5px}
+
+.badge{position:absolute;top:-3px;right:-3px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#e5484d;color:#fff;
+  font-size:9px;font-weight:700;line-height:14px;text-align:center;pointer-events:none;box-shadow:0 0 0 1.5px rgba(var(--accent-rgb),1)}
+.badge:empty{display:none}

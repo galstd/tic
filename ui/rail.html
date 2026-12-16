@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data:; style-src file: 'unsafe-inline'; script-src file: 'unsafe-inline'">
+<title>Rail</title>
+<link rel="stylesheet" href="common.css">
+<style>
+#stage{position:absolute;inset:0}
+/* kolom kiri: menyambung dari bar atas */
+#pill{position:absolute;left:0;top:0;width:32px;padding:3px;border-radius:0 0 12px 0;
+  background:rgba(var(--accent-rgb),.93);box-shadow:2px 2px 8px rgba(0,0,0,.35);
+  transform:translateX(-115%);opacity:0;pointer-events:none;
+  transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .3s}
+#pill.pill-on{transform:none;opacity:1;pointer-events:auto}
+.item{position:relative;flex:none;width:26px;height:26px;margin:0;border-radius:8px;display:grid;place-items:center;
+  transform-origin:0 50%;transform:scale(var(--s,1));
+  transition:transform .14s ease-out,height .22s ease,margin .22s ease,opacity .2s ease,background .15s}
+.item:hover{background:rgba(255,255,255,.12)}
+.item.active{background:rgba(255,255,255,.18)}
+.item.active::before{content:"";position:absolute;left:-3px;top:7px;bottom:7px;width:2px;border-radius:1px;background:#f0c6e4}
+.item.sel{background:rgba(255,255,255,.2)}
+.item.pop{animation:pop .36s cubic-bezier(.22,1.3,.36,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(var(--s,1));opacity:1}}
+.item.closing{height:0;margin:0;opacity:0;pointer-events:none;animation:none}
+.item img{width:16px;height:16px;border-radius:4px;object-fit:contain;pointer-events:none}
+.item.loading::after{content:"";position:absolute;inset:-1px;border-radius:9px;border:1.5px solid transparent;border-top-color:#f0c6e4;animation:spin .8s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sep{width:16px;height:1px;margin:3px 5px;background:rgba(255,255,255,.18)}
+
+/* daftar tab: terbuka dengan animasi tinggi */
+.tabsWrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .42s cubic-bezier(.22,1,.36,1),opacity .3s;opacity:0}
+.open .tabsWrap{grid-template-rows:1fr;opacity:1}
+.tabs-hidden .tabsWrap{display:none}
+#tabsInner{overflow:hidden;min-height:0;margin:0 -3px;padding:3px 3px 0}
+#items{display:flex;flex-direction:column}
+
+#tip{position:absolute;left:0;top:0;transform:translateY(-50%) translateX(-4px);max-width:300px;padding:6px 10px;border-radius:8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(var(--accent-rgb),.96);box-shadow:0 2px 10px rgba(0,0,0,.35);
+  opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+#tip.on{opacity:1;transform:translateY(-50%)}
+
+/* panel pengaturan di sisi kanan */
+#panel,#dlPanel{position:absolute;left:38px;top:0;width:330px;max-height:calc(100vh - 10px);overflow-y:auto;padding:12px;display:none;
+  opacity:0;transform:translateX(-10px);transition:opacity .2s,transform .28s cubic-bezier(.22,1,.36,1);scrollbar-width:none}
+#panel::-webkit-scrollbar,#dlPanel::-webkit-scrollbar{display:none}
+#panel.shown,#dlPanel.shown{opacity:1;transform:none}
+#dlPanel{top:29px;padding:12px}
+.dr{padding:8px;border-radius:9px;background:rgba(0,0,0,.2);margin-top:6px}
+.dn{display:flex;align-items:center;gap:4px}
+.dn .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.ib2{flex:none;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;opacity:.8}
+.ib2:hover{background:rgba(255,255,255,.14);opacity:1}
+.bar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);margin:7px 0 5px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:2px;background:#e7b3d8;transition:width .35s linear}
+.dr.done .bar i{background:#9bd8a8}.dr.bad .bar i{background:#d88}
+.ds{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panel{width:344px}
+.item.sleeping .ic{opacity:.4;filter:grayscale(1)}
+.stabs{display:flex;gap:2px;padding:3px;border-radius:11px;background:rgba(0,0,0,.25);margin-bottom:10px}
+.stabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;border-radius:8px;font-size:10.5px;opacity:.6;transition:background .2s,opacity .2s}
+.stabs button:hover{opacity:.9}
+.stabs button.on{background:rgba(255,255,255,.17);opacity:1}
+.stabs svg{width:16px;height:16px}
+.upd{display:flex;align-items:center;gap:8px;padding:7px 9px;margin-bottom:8px;border-radius:10px;background:rgba(0,0,0,.22);font-size:11.5px}
+.upd .sub{color:var(--muted);font-size:10.5px;margin-top:1px}
+.upd .btn{white-space:nowrap;padding:5px 9px}
+.upd.new{background:rgba(120,200,140,.22)}
+#gear.upd-dot::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#7fdc9a}
+.pg{display:none;min-height:330px;animation:pgin .25s ease}
+.pg.on{display:block}
+@keyframes pgin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.pg .lbl:first-child{margin-top:2px}
+.card{padding:9px 10px;border-radius:10px;background:rgba(0,0,0,.18);margin-top:8px}
+.card .row+.row{margin-top:9px}
+.card .sub{color:var(--muted);font-size:11px;line-height:1.5;margin-top:3px}
+.kb{display:flex;align-items:center;justify-content:space-between;padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.06)}
+.kb:last-child{border-bottom:none}
+kbd{font:600 10.5px system-ui;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.14);letter-spacing:.2px}
+.logline{margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.2);color:var(--muted);font-size:10.5px;line-height:1.5;word-break:break-all;max-height:74px;overflow:hidden}
+.logline:empty{display:none}
+.row{display:flex;align-items:center;gap:8px}
+.row .grow{flex:1;min-width:0}
+.seg{display:flex;gap:2px;padding:2px;border-radius:9px;background:rgba(0,0,0,.25)}
+.seg button{flex:1;padding:6px 2px;border-radius:7px;font-size:11.5px;opacity:.7;white-space:nowrap}
+.seg button.on{background:rgba(255,255,255,.18);opacity:1}
+input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
+.val{width:34px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.tg{width:34px;height:20px;border-radius:10px;background:rgba(0,0,0,.35);position:relative;transition:background .2s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s}
+.tg.on{background:#a8689a}.tg.on::after{transform:translateX(14px)}
+.danger:hover{background:rgba(190,60,80,.5)!important}
+.note{color:var(--muted);font-size:11px;line-height:1.6;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="pill">
+    <button class="item" id="gear" aria-label="Pengaturan"></button>
+    <button class="item" id="dlBtn" aria-label="Unduhan"><span class="ic"></span><span class="badge"></span></button>
+    <div class="tabsWrap"><div id="tabsInner">
+      <div class="sep"></div>
+      <div id="items"></div>
+      <div class="sep"></div>
+      <button class="item" id="plus" aria-label="Tab baru" data-tip="Tab baru (Ctrl+T)"></button>
+    </div></div>
+  </div>
+  <div id="tip"></div>
+
+  <div id="dlPanel" class="panel">
+    <h2 style="font-size:14px;font-weight:600">Unduhan</h2>
+    <div id="dlList"></div>
+    <div class="note" id="dlNote">Menampilkan 5 unduhan terakhir. Yang lebih lama hilang dari daftar, tetapi file yang sudah tersimpan tetap ada di folder Unduhan.</div>
+  </div>
+  <div id="panel" class="panel">
+    <div class="stabs" id="setTabs">
+      <button data-p="umum"></button><button data-p="tampilan"></button><button data-p="aman"></button><button data-p="izin"></button><button data-p="pintas"></button>
+    </div>
+
+    <div class="upd" id="appUpdBar"><div class="grow"><b id="appUpdTxt"></b><div class="sub" id="appUpdSub"></div></div><button class="btn" id="appUpdBtn">Cek pembaruan</button></div>
+
+    <section class="pg" data-p="umum">
+      <div class="lbl">Halaman tab baru</div>
+      <div class="row"><input class="in grow" id="newTabUrl" spellcheck="false" placeholder="https://homepage.masgal.workers.dev"><button class="btn primary" id="saveUrl">Simpan</button></div>
+      <div class="lbl">Mesin pencari</div>
+      <div class="seg" id="segEngine"><button data-v="google">Google</button><button data-v="bing">Bing</button><button data-v="ddg">DuckDuckGo</button><button data-v="brave">Brave</button></div>
+      <div class="lbl">Tab samping</div>
+      <div class="seg" id="segTabs"><button data-v="auto">Auto-hide</button><button data-v="always">Selalu</button><button data-v="hidden">Sembunyi</button></div>
+      <div class="lbl">Favorit (pojok kiri bawah)</div>
+      <div class="seg" id="segFav"><button data-v="auto">Auto-hide</button><button data-v="always">Selalu</button><button data-v="hidden">Sembunyi</button></div>
+      <div class="card"><div class="row"><span class="grow">Tombol pengaturan selalu tampil</span><button class="tg" id="tgGear"></button></div></div>
+      <div class="lbl">Tidurkan tab latar belakang</div>
+      <div class="seg" id="segSleep"><button data-v="0">Mati</button><button data-v="5">5 mnt</button><button data-v="15">15 mnt</button><button data-v="30">30 mnt</button><button data-v="60">60 mnt</button></div>
+      <div class="card"><div class="row"><span class="grow" id="sleepLbl">Jangan tidurkan situs ini</span><button class="tg" id="tgSleep"></button></div><div class="sub" id="sleepList"></div></div>
+      <div class="card"><div class="row"><span class="grow" id="clrLbl">Hapus data situs ini</span><button class="btn danger" id="clrSite">Hapus</button></div><div class="sub">Cookie, login, dan penyimpanan situs di tab aktif dihapus lalu halaman dimuat ulang. Gunakan bila situs error/blank.</div></div>
+      <div class="row" style="margin-top:12px"><button class="btn danger" id="reset">Reset pengaturan</button></div>
+    </section>
+
+    <section class="pg" data-p="tampilan">
+      <div class="lbl">Transparansi jendela</div>
+      <div class="row"><input type="range" id="windowOpacity" min="40" max="100"><span class="val" id="vOp"></span></div>
+      <div class="lbl">Kepekatan bar atas</div>
+      <div class="row"><input type="range" id="tint" min="0" max="100"><span class="val" id="vTint"></span></div>
+      <div class="lbl">Efek latar (Windows 11 / macOS)</div>
+      <div class="seg" id="segMat"><button data-v="acrylic">Acrylic</button><button data-v="mica">Mica</button><button data-v="tabbed">Tabbed</button><button data-v="none">Tanpa</button></div>
+      <div class="lbl">Bahasa situs &amp; menu (restart untuk menu)</div>
+      <div class="seg" id="segLang"><button data-v="id">Indonesia</button><button data-v="en-US">English (US)</button></div>
+      <div class="lbl">Warna aksen</div>
+      <div id="accentBox"></div>
+    </section>
+
+    <section class="pg" data-p="aman">
+      <div class="card" style="margin-top:2px">
+        <div class="row"><span class="grow"><b>Perisai</b><div class="sub">Blokir iklan, pelacak, popup &amp; redirect paksa, upgrade HTTPS, konfirmasi file program.</div></span><button class="tg" id="tgShield"></button></div>
+        <div class="row"><span class="grow" id="siteLbl">Situs ini</span><button class="tg" id="tgSite"></button></div>
+      </div>
+      <div class="card">
+        <div class="row"><span class="grow">Izinkan salin teks &amp; klik kanan<div class="sub">Walau situs melarangnya.</div></span><button class="tg" id="tgUnlock"></button></div>
+      </div>
+      <div class="card">
+        <div class="row"><span class="grow" id="learnNote"></span><button class="btn" id="clearLearned">Kosongkan</button></div>
+        <div class="sub">Tab iklan yang kamu tutup 3 kali dipelajari dan diblokir otomatis.</div>
+      </div>
+      <div class="card">
+        <div class="lbl" style="margin:0 0 6px">DNS aman (anti blokir DNS)</div>
+        <div class="seg" id="segDns"><button data-v="system">Sistem</button><button data-v="cloudflare">Cloudflare</button><button data-v="cloudflare-aman">CF+Aman</button><button data-v="google">Google</button><button data-v="quad9">Quad9</button></div>
+        <div class="sub">Memakai DNS terenkripsi (HTTPS). Menembus situs yang diblokir lewat DNS oleh ISP. "+Aman" dan Quad9 ikut memblokir situs malware. Tidak membantu bila ISP memblokir lewat IP.</div>
+      </div>
+      <div class="note" style="margin-top:8px" id="shieldNote"></div>
+      <div class="logline" id="shieldLog"></div>
+    </section>
+
+    <section class="pg" data-p="izin">
+      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b>Tanyakan dulu</b><div class="sub">Situs harus minta izin untuk kamera, mikrofon, lokasi, notifikasi, dan isi clipboard. Matikan = semua ditolak.</div></span><button class="tg" id="tgAsk"></button></div></div>
+      <div class="card"><div class="row"><span class="grow"><b>Bisukan notifikasi situs</b><div class="sub">Semua notifikasi dari situs ditolak, walau sudah pernah diizinkan.</div></span><button class="tg" id="tgMute"></button></div></div>
+      <div class="lbl">Izin yang kamu simpan</div>
+      <div id="permList"></div>
+      <div class="card"><div class="row"><span class="grow"><b>Cek pembaruan otomatis</b><div class="sub">Memeriksa versi Chromium/Electron terbaru saat mulai dan tiap 12 jam.</div></span><button class="tg" id="tgAutoUpd"></button></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="permClear">Cabut semua</button></div>
+    </section>
+
+    <section class="pg" data-p="pintas">
+      <div class="kb"><span>Tab baru</span><kbd>Ctrl+T</kbd></div>
+      <div class="kb"><span>Tutup tab</span><kbd>Ctrl+W</kbd></div>
+      <div class="kb"><span>Pindah tab</span><kbd>Ctrl+Tab</kbd></div>
+      <div class="kb"><span>Tab ke-1 s/d 9</span><kbd>Ctrl+1…9</kbd></div>
+      <div class="kb"><span>Alamat / cari</span><kbd>Ctrl+L</kbd></div>
+      <div class="kb"><span>Muat ulang</span><kbd>Ctrl+R</kbd></div>
+      <div class="kb"><span>Kembali / maju</span><kbd>Alt+← →</kbd></div>
+      <div class="kb"><span>Tambah favorit</span><kbd>Ctrl+D</kbd></div>
+      <div class="kb"><span>Sembunyikan tab</span><kbd>Ctrl+B</kbd></div>
+      <div class="kb"><span>Sembunyikan favorit</span><kbd>Ctrl+Shift+B</kbd></div>
+      <div class="kb"><span>Screenshot halaman</span><kbd>Ctrl+Shift+S</kbd></div>
+      <div class="kb"><span>Pengaturan</span><kbd>Ctrl+,</kbd></div>
+      <div class="kb"><span>DevTools</span><kbd>F12</kbd></div>
+      <div class="note" style="margin-top:8px">Scroll di kolom tab kiri untuk pindah tab. Klik tengah / klik kanan ikon tab untuk menutup.</div>
+    </section>
+  </div>
+</div>
+
+<script src="lib.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const stage = $('#stage'), pill = $('#pill'), inner = $('#tabsInner'), itemsEl = $('#items'), tip = $('#tip'), panel = $('#panel');
+$('#gear').innerHTML = UI.icon('gear');
+$('#plus').innerHTML = UI.icon('plus');
+const SET_TABS = { umum: ['sliders', 'Umum'], tampilan: ['eye', 'Tampilan'], aman: ['shield', 'Keamanan'], izin: ['lock', 'Izin'], pintas: ['keyboard', 'Pintasan'] };
+document.querySelectorAll('#setTabs button').forEach((b) => {
+  const [ic, label] = SET_TABS[b.dataset.p];
+  b.innerHTML = UI.icon(ic) + '<span>' + label + '</span>';
+  b.onclick = () => showSetTab(b.dataset.p);
+});
+let setTab = 'umum';
+function showSetTab(p) {
+  setTab = p;
+  document.querySelectorAll('#setTabs button').forEach((b) => b.classList.toggle('on', b.dataset.p === p));
+  document.querySelectorAll('#panel .pg').forEach((g) => g.classList.toggle('on', g.dataset.p === p));
+  setTimeout(reportSize, 0);
+}
+showSetTab('umum');
+$('#dlBtn .ic').innerHTML = UI.icon('download');
+const dlPanel = $('#dlPanel'); let curPanel = null;
+
+let state = null, mode = null, revealed = false, inside = false, tipWanted = false, panelOpen = false;
+let pillMounted = false, tabsMounted = false, pillOn = false, tabsOpen = false;
+let hideTimer, collapseTimer, tipTimer, lastSize = '';
+const els = new Map();
+const GEAR_ROW = 58;
+
+/* ---------- ukuran area view -> main ---------- */
+function reportSize() {
+  let w = pillMounted ? 32 : 0, h = pillMounted ? GEAR_ROW + (tabsMounted ? inner.scrollHeight : 0) : 0;
+  if (tipWanted && !panelOpen && pillMounted) w = 32 + 6 + tip.offsetWidth + 8;
+  if (panelOpen && curPanel) { w = Math.max(w, 38 + curPanel.offsetWidth + 6); h = Math.max(h, curPanel.offsetTop + curPanel.scrollHeight + 4); }
+  const size = (w || h) ? { w: Math.ceil(w + 10), h: Math.ceil(h + 10) } : { w: 0, h: 0 };
+  const key = size.w + 'x' + size.h;
+  if (key !== lastSize) { lastSize = key; host.send('view:size', size); }
+}
+new ResizeObserver(reportSize).observe(inner);
+function afterResize(fn) {
+  let done = false;
+  const go = () => { if (done) return; done = true; requestAnimationFrame(() => requestAnimationFrame(fn)); };
+  window.addEventListener('resize', go, { once: true });
+  setTimeout(go, 90);
+}
+
+/* ---------- tombol pengaturan + tab: tampil / sembunyi ---------- */
+const wantPill = () => mode === 'always' || !!(state && state.settings.gearAlways) || revealed || panelOpen;
+const wantTabs = () => mode === 'always' || (mode === 'auto' && revealed);
+function sync() {
+  clearTimeout(collapseTimer);
+  const wp = wantPill(), wt = wantTabs();
+  if (wp) pillMounted = true;
+  if (wt) tabsMounted = true;
+  const grow = (wp && !pillOn) || (wt && !tabsOpen);
+  const apply = () => {
+    pillOn = wantPill(); tabsOpen = wantTabs();
+    pill.classList.toggle('pill-on', pillOn);
+    stage.classList.toggle('open', tabsOpen);
+    if (!pillOn) hideTip(true);
+    if (!pillOn || !tabsOpen) collapseTimer = setTimeout(() => { pillMounted = wantPill(); tabsMounted = wantTabs(); reportSize(); }, 540);
+  };
+  reportSize();
+  if (grow) afterResize(apply); else apply();
+}
+function reveal() { clearTimeout(hideTimer); if (revealed) return; revealed = true; sync(); }
+function unreveal() { if (!revealed) return; revealed = false; hideTip(true); sync(); }
+const scheduleHide = (ms) => { clearTimeout(hideTimer); hideTimer = setTimeout(() => { if (!inside && !panelOpen) unreveal(); }, ms); };
+
+function applyMode() {
+  stage.classList.toggle('tabs-hidden', mode === 'hidden');
+  clearTimeout(hideTimer);
+  sync();
+}
+
+const root = document.documentElement;
+root.addEventListener('mouseenter', () => { inside = true; clearTimeout(hideTimer); });
+root.addEventListener('mousemove', (e) => { inside = true; clearTimeout(hideTimer); if (!e.target.closest('.item')) hideTip(); });
+root.addEventListener('mouseleave', () => { inside = false; resetMag(); hideTip(); scheduleHide(450); });
+host.on('rail:hot', (on) => { if (on) reveal(); else if (!inside) scheduleHide(450); });
+host.on('peek', () => { if (mode === 'auto') { reveal(); scheduleHide(1800); } });
+
+/* ---------- membesar halus + tooltip ---------- */
+function mag(y) {
+  itemsEl.querySelectorAll('.item:not(.closing)').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const d = Math.abs(y - (r.top + r.height / 2));
+    el.style.setProperty('--s', (1 + 0.26 * Math.exp(-(d * d) / (2 * 26 * 26))).toFixed(3));
+  });
+}
+function resetMag() { document.querySelectorAll('.item').forEach((el) => el.style.removeProperty('--s')); }
+itemsEl.addEventListener('mousemove', (e) => mag(e.clientY));
+itemsEl.addEventListener('mouseleave', resetMag);
+
+function showTip(el, text) {
+  if (!text || panelOpen) return;
+  clearTimeout(tipTimer);
+  tip.textContent = text;
+  tip.style.left = '38px';
+  const r = el.getBoundingClientRect();
+  tip.style.top = (r.top + r.height / 2) + 'px';
+  const wasOn = tip.classList.contains('on');
+  tipWanted = true; reportSize();
+  if (wasOn) return;
+  afterResize(() => { if (tipWanted) tip.classList.add('on'); });
+}
+function hideTip(now) {
+  tipWanted = false; tip.classList.remove('on');
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => { if (!tipWanted) reportSize(); }, now ? 0 : 160);
+}
+
+/* ---------- item tab ---------- */
+function makeItem(t) {
+  const el = document.createElement('button');
+  el.className = 'item pop';
+  el.innerHTML = '<span class="ic"></span><span class="badge"></span>';
+  el.addEventListener('click', () => host.send('tab:activate', t.id));
+  el.addEventListener('auxclick', (e) => { if (e.button === 1) host.send('tab:close', t.id); });
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); host.send('tab:close', t.id); });
+  el.addEventListener('mouseenter', () => showTip(el, el._title));
+  el.addEventListener('mouseleave', () => hideTip());
+  return el;
+}
+function updateItem(el, t) {
+  el._title = t.title || t.url || 'Tab baru';
+  el.classList.toggle('active', t.id === state.activeId);
+  el.classList.toggle('loading', !!t.loading);
+  el.classList.toggle('sleeping', !!t.sleeping);
+  el.querySelector('.badge').textContent = t.badge > 0 ? (t.badge > 9 ? '9+' : String(t.badge)) : '';
+  if (el._fav !== t.favicon) {
+    el._fav = t.favicon;
+    const ic = el.querySelector('.ic');
+    ic.innerHTML = '';
+    if (t.favicon) {
+      const img = new Image(); img.alt = '';
+      img.onerror = () => { ic.innerHTML = UI.icon('globe'); };
+      img.src = t.favicon; ic.appendChild(img);
+    } else ic.innerHTML = UI.icon('globe');
+  }
+  if (el.matches(':hover')) tip.textContent = el._title;
+}
+function renderTabs() {
+  const ids = new Set(state.tabs.map((t) => t.id));
+  for (const [id, el] of els) {
+    if (!ids.has(id)) { els.delete(id); el.classList.add('closing'); setTimeout(() => el.remove(), 260); }
+  }
+  state.tabs.forEach((t, i) => {
+    let el = els.get(t.id);
+    if (!el) { el = makeItem(t); els.set(t.id, el); }
+    updateItem(el, t);
+    const live = [...itemsEl.children].filter((c) => !c.classList.contains('closing'));
+    if (live[i] !== el) itemsEl.insertBefore(el, live[i] || null);
+  });
+}
+$('#plus').addEventListener('click', () => host.send('tab:new'));
+$('#plus').addEventListener('mouseenter', (e) => showTip(e.currentTarget, e.currentTarget.dataset.tip));
+$('#plus').addEventListener('mouseleave', () => hideTip());
+$('#gear').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'Pengaturan (Ctrl+,)'));
+$('#gear').addEventListener('mouseleave', () => hideTip());
+
+/* ---------- scroll di kolom kiri = pindah tab ---------- */
+let lastWheel = 0;
+pill.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const now = Date.now();
+  if (Math.abs(e.deltaY) < 4 || now - lastWheel < 140) return;
+  lastWheel = now;
+  host.send('tab:step', e.deltaY > 0 ? 1 : -1);
+}, { passive: false });
+
+/* ---------- panel pengaturan ---------- */
+const btnOf = (el) => (el === panel ? $('#gear') : $('#dlBtn'));
+function openPanel(el = panel) {
+  if (panelOpen && curPanel === el) return;
+  if (panelOpen && curPanel) { curPanel.classList.remove('shown'); curPanel.style.display = 'none'; btnOf(curPanel).classList.remove('sel'); }
+  hideTip(true);
+  panelOpen = true; curPanel = el;
+  el.style.display = 'block';
+  btnOf(el).classList.add('sel');
+  if (el === dlPanel) renderDl();
+  host.send('view:focus');
+  sync();
+  afterResize(() => { if (panelOpen && curPanel === el) el.classList.add('shown'); });
+}
+function closePanel() {
+  if (!panelOpen) return;
+  const el = curPanel;
+  el.classList.remove('shown');
+  btnOf(el).classList.remove('sel');
+  panelOpen = false;   // blokir tip selama animasi tutup
+  setTimeout(() => { if (!panelOpen && !el.classList.contains('shown')) { el.style.display = 'none'; reportSize(); } }, 220);
+  setTimeout(() => { sync(); if (!inside) scheduleHide(600); }, 240);
+}
+const toggleP = (el) => (panelOpen && curPanel === el ? closePanel() : openPanel(el));
+$('#gear').addEventListener('click', () => toggleP(panel));
+$('#dlBtn').addEventListener('click', () => toggleP(dlPanel));
+$('#dlBtn').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'Unduhan'));
+$('#dlBtn').addEventListener('mouseleave', () => hideTip());
+host.on('panel:toggle', () => toggleP(panel));
+window.addEventListener('blur', closePanel);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+
+const set = (patch) => host.send('settings:set', patch);
+let resetT;
+$('#reset').onclick = (e) => {
+  const b = e.currentTarget;
+  if (!b.dataset.sure) {
+    b.dataset.sure = '1'; b.textContent = 'Klik lagi untuk mereset';
+    resetT = setTimeout(() => { delete b.dataset.sure; b.textContent = 'Reset pengaturan'; }, 3000);
+  } else {
+    clearTimeout(resetT); delete b.dataset.sure; b.textContent = 'Reset pengaturan';
+    host.send('settings:reset');
+  }
+};
+function seg(id, key) {
+  $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => set({ [key]: b.dataset.v })));
+}
+seg('#segEngine', 'searchEngine'); seg('#segMat', 'material'); seg('#segTabs', 'tabMode'); seg('#segFav', 'favMode'); seg('#segDns', 'dns'); seg('#segLang', 'lang');
+const saveUrl = () => set({ newTabUrl: $('#newTabUrl').value });
+$('#saveUrl').onclick = saveUrl;
+$('#newTabUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveUrl(); });
+$('#windowOpacity').oninput = (e) => { $('#vOp').textContent = e.target.value + '%'; set({ windowOpacity: e.target.value / 100 }); };
+$('#tint').oninput = (e) => { $('#vTint').textContent = e.target.value + '%'; set({ tint: Number(e.target.value) }); };
+const accent = UI.colorPicker('#422f3e', (c) => set({ accent: c }));
+$('#accentBox').appendChild(accent.el);
+$('#tgUnlock').onclick = () => set({ unlock: !state.settings.unlock });
+$('#clearLearned').onclick = () => host.send('shield:clear-learned');
+$('#appUpdBtn').onclick = () => { const a = state.appUpd || {}; host.send(a.state === 'ready' ? 'appupdate:install' : 'appupdate:check'); };
+$('#tgAutoUpd').onclick = () => set({ autoUpdate: !state.settings.autoUpdate });
+$('#tgMute').onclick = () => set({ notifMute: !state.settings.notifMute });
+$('#tgSleep').onclick = () => host.send('sleep:site');
+{
+  let armed = 0;
+  const b = $('#clrSite');
+  b.onclick = () => {
+    if (!armed) { b.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = 0; b.textContent = 'Hapus'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; b.textContent = 'Hapus'; host.send('site:clear');
+  };
+}
+$('#segSleep').querySelectorAll('button').forEach((b) => { b.onclick = () => set({ sleepMin: Number(b.dataset.v) }); });
+$('#tgAsk').onclick = () => set({ askPerms: !state.settings.askPerms });
+$('#permClear').onclick = () => host.send('perm:revoke-all');
+$('#tgSite').onclick = () => host.send('shield:site');
+$('#tgShield').onclick = () => set({ shield: !state.settings.shield });
+$('#tgGear').onclick = () => set({ gearAlways: !state.settings.gearAlways });
+
+const PL = { camera: 'kamera', microphone: 'mikrofon', geolocation: 'lokasi', notifications: 'notifikasi', 'clipboard-read': 'clipboard', 'local-fonts': 'font lokal' };
+let permSig = '';
+function renderPerms() {
+  const list = (state.permGrants || []).filter((g) => g.keys.length);
+  const sig = JSON.stringify(list);
+  if (sig === permSig) return;
+  permSig = sig;
+  const box = $('#permList'); box.innerHTML = '';
+  if (!list.length) { const n = document.createElement('div'); n.className = 'note'; n.style.marginTop = '4px'; n.textContent = 'Belum ada izin tersimpan. Setiap situs akan bertanya dulu.'; box.append(n); }
+  list.forEach((g) => {
+    const row = document.createElement('div'); row.className = 'card'; row.style.marginTop = '6px';
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:600;word-break:break-all'; h.textContent = g.host; row.append(h);
+    const chips = document.createElement('div'); chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;margin-top:6px';
+    g.keys.forEach((k) => {
+      const c = document.createElement('button'); c.className = 'btn'; c.style.cssText = 'padding:3px 8px;font-size:11px'; c.textContent = (PL[k] || k) + '  ✕'; c.title = 'Cabut izin ' + (PL[k] || k);
+      c.onclick = () => host.send('perm:revoke', { host: g.host, key: k });
+      chips.append(c);
+    });
+    row.append(chips); box.append(row);
+  });
+  setTimeout(reportSize, 0);
+}
+function fillPanel() {
+  const s = state.settings;
+  const mark = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  mark('#segEngine', s.searchEngine); mark('#segMat', s.material); mark('#segTabs', s.tabMode); mark('#segFav', s.favMode); mark('#segDns', s.dns); mark('#segLang', s.lang);
+  if (document.activeElement !== $('#newTabUrl')) $('#newTabUrl').value = s.newTabUrl;
+  if (document.activeElement !== $('#windowOpacity')) $('#windowOpacity').value = Math.round(s.windowOpacity * 100);
+  $('#vOp').textContent = Math.round(s.windowOpacity * 100) + '%';
+  if (document.activeElement !== $('#tint')) $('#tint').value = s.tint;
+  $('#vTint').textContent = s.tint + '%';
+  accent.set(s.accent);
+  $('#tgGear').classList.toggle('on', !!s.gearAlways);
+  $('#tgShield').classList.toggle('on', s.shield !== false);
+  $('#tgUnlock').classList.toggle('on', s.unlock !== false);
+  $('#tgAsk').classList.toggle('on', s.askPerms !== false);
+  $('#tgMute').classList.toggle('on', !!s.notifMute);
+  $('#tgAutoUpd').classList.toggle('on', s.autoUpdate !== false);
+  {
+    const a = state.appUpd || {};
+    const bar = $('#appUpdBar'), btn = $('#appUpdBtn');
+    bar.classList.toggle('new', a.state === 'ready' || a.state === 'downloading');
+    $('#appUpdTxt').textContent = 'Tic ' + (a.current || '') + ' · Chromium ' + String(a.chromium || '').split('.')[0];
+    btn.style.display = a.supported ? '' : 'none';
+    btn.disabled = a.state === 'checking' || a.state === 'downloading';
+    btn.textContent = a.state === 'ready' ? 'Restart & pasang' : 'Cek pembaruan';
+    $('#appUpdSub').textContent = !a.supported ? (a.note || '')
+      : a.state === 'checking' ? 'Memeriksa…'
+      : a.state === 'downloading' ? 'Mengunduh ' + (a.version || '') + ' · ' + (a.percent || 0) + '%'
+      : a.state === 'ready' ? 'Versi ' + a.version + ' siap dipasang'
+      : a.state === 'error' ? 'Gagal: ' + (a.error || 'tidak diketahui')
+      : a.state === 'latest' ? 'Sudah versi terbaru' : 'Pembaruan otomatis aktif';
+    $('#gear').classList.toggle('upd-dot', a.state === 'ready');
+  }
+  $('#segSleep').querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === s.sleepMin));
+  {
+    const hh = state.siteHost || '', ns = s.noSleep || [];
+    const kept = !!hh && ns.some((x) => hh === x || hh.endsWith('.' + x));
+    const tb = $('#tgSleep');
+    tb.classList.toggle('on', kept);
+    tb.style.opacity = hh ? 1 : .35; tb.style.pointerEvents = hh ? '' : 'none';
+    $('#sleepLbl').textContent = hh ? 'Jangan tidurkan ' + hh : 'Buka sebuah situs dulu';
+    $('#sleepList').textContent = ns.length ? 'Tidak ditidurkan: ' + ns.join(', ') : '';
+    $('#sleepList').style.display = ns.length ? '' : 'none';
+    $('#clrLbl').textContent = hh ? 'Hapus data ' + hh : 'Buka sebuah situs dulu';
+    $('#clrSite').disabled = !hh;
+  }
+  renderPerms();
+  const host_ = state.siteHost || '';
+  const off = !!host_ && s.shieldOff.some((x) => host_ === x || host_.endsWith('.' + x));
+  const siteBtn = $('#tgSite');
+  siteBtn.classList.toggle('on', !!host_ && !off);
+  siteBtn.style.opacity = host_ ? 1 : .35;
+  siteBtn.style.pointerEvents = host_ ? '' : 'none';
+  $('#siteLbl').textContent = host_ ? (off ? 'Nonaktif di ' : 'Aktif di ') + host_ : 'Buka sebuah situs dulu';
+  $('#learnNote').textContent = 'Dipelajari otomatis: ' + (state.learned || 0) + ' situs';
+  const bl = state.blockLog || [];
+  $('#shieldLog').textContent = bl.length ? 'Terakhir: ' + bl.slice().reverse().map((x) => x.kind + ' ' + x.url).join(' · ') : '';
+  $('#shieldNote').textContent = (s.shield !== false ? 'Aktif' : 'Nonaktif') + ' · ' + (state.blocked || 0) + ' diblokir sesi ini. Iklan YouTube tidak difilter.';
+}
+
+/* ---------- unduhan ---------- */
+const fmtB = (n) => { if (!n) return '0 B'; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i]; };
+const dlRows = new Map();
+function dlRow(d) {
+  const el = document.createElement('div');
+  el.className = 'dr';
+  el.innerHTML = '<div class="dn"><span class="nm"></span><button class="ib2 b-tg"></button><button class="ib2 b-rv" title="Tampilkan di folder"></button><button class="ib2 b-x"></button></div><div class="bar"><i></i></div><div class="ds"></div>';
+  el.querySelector('.b-rv').innerHTML = UI.icon('folderopen');
+  el.querySelector('.b-tg').onclick = () => host.send(el._d.state === 'paused' ? 'dl:resume' : 'dl:pause', d.id);
+  el.querySelector('.b-rv').onclick = () => host.send('dl:reveal', d.id);
+  el.querySelector('.b-x').onclick = () => host.send(el._d.state === 'progress' || el._d.state === 'paused' ? 'dl:cancel' : 'dl:remove', d.id);
+  return el;
+}
+function renderDl() {
+  const list = (state && state.downloads) || [];
+  const active = list.filter((d) => d.state === 'progress' || d.state === 'paused').length;
+  $('#dlBtn .badge').textContent = active ? String(Math.min(active, 9)) : '';
+  if (!panelOpen || curPanel !== dlPanel) return;
+  const box = $('#dlList');
+  const ids = new Set(list.map((d) => d.id));
+  for (const [id, el] of dlRows) if (!ids.has(id)) { el.remove(); dlRows.delete(id); }
+  [...list].reverse().forEach((d, i) => {
+    let el = dlRows.get(d.id);
+    if (!el) { el = dlRow(d); dlRows.set(d.id, el); }
+    el._d = d;
+    const live = d.state === 'progress' || d.state === 'paused';
+    const pct = d.total ? Math.min(100, Math.floor(d.received / d.total * 100)) : (d.state === 'done' ? 100 : 0);
+    el.className = 'dr' + (d.state === 'done' ? ' done' : (d.state === 'failed' || d.state === 'cancelled') ? ' bad' : '');
+    const nm = el.querySelector('.nm'); nm.textContent = d.name; nm.title = d.name;
+    el.querySelector('.bar i').style.width = pct + '%';
+    el.querySelector('.bar').style.display = live ? '' : 'none';   // selesai/batal/gagal: tanpa garis loading
+    const tg = el.querySelector('.b-tg'); tg.style.display = live ? '' : 'none';
+    tg.innerHTML = UI.icon(d.state === 'paused' ? 'play' : 'pause'); tg.title = d.state === 'paused' ? 'Lanjutkan' : 'Jeda';
+    el.querySelector('.b-rv').style.display = d.state === 'done' ? '' : 'none';
+    const x = el.querySelector('.b-x'); x.innerHTML = UI.icon('close'); x.title = live ? 'Batalkan' : 'Hapus dari daftar';
+    let t;
+    if (d.state === 'progress') t = (d.total ? pct + '% · ' + fmtB(d.received) + ' / ' + fmtB(d.total) : fmtB(d.received)) + (d.speed ? ' · ' + fmtB(d.speed) + '/s' : '') + (d.multi ? ' · multi-koneksi' : '');
+    else if (d.state === 'paused') t = 'Dijeda · ' + fmtB(d.received) + (d.total ? ' / ' + fmtB(d.total) : '');
+    else if (d.state === 'done') t = 'Selesai · ' + fmtB(d.total || d.received);
+    else if (d.state === 'cancelled') t = 'Dibatalkan';
+    else t = 'Gagal / terhenti';
+    el.querySelector('.ds').textContent = t;
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+  });
+  $('#dlNote').style.display = list.length ? '' : 'none';
+  if (!list.length && !box.firstChild) { const e = document.createElement('div'); e.className = 'note'; e.id = 'dlEmpty'; e.textContent = 'Belum ada unduhan.'; box.append(e); }
+  else if (list.length) { const e = $('#dlEmpty'); if (e) e.remove(); }
+  reportSize();
+}
+
+/* ---------- state ---------- */
+host.on('state', (s) => {
+  const prevGa = state ? !!state.settings.gearAlways : null;
+  state = s;
+  document.documentElement.style.setProperty('--accent-rgb', UI.hexToRgb(s.settings.accent));
+  const gaChanged = prevGa !== null && prevGa !== !!s.settings.gearAlways;
+  if (s.settings.tabMode !== mode) { mode = s.settings.tabMode; applyMode(); }
+  else if (gaChanged) sync();
+  renderTabs();
+  fillPanel();
+  renderDl();
+});
+host.send('ui:ready');
+</script>
+</body>
+</html>

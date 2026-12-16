@@ -1,0 +1,1275 @@
+'use strict';
+const { powerMonitor, app, BaseWindow, WebContentsView, ipcMain, Menu, session, clipboard, screen, dialog, net, shell } = require('electron');
+const shield = require('./shield');
+const vault = require('./vault');
+const { Profiles } = require('./profiles');
+const { Downloads, uniquePath } = require('./downloads');
+const path = require('path');
+const fs = require('fs');
+
+/* ------------------------------------------------------------------ */
+/*  Konstanta                                                          */
+/* ------------------------------------------------------------------ */
+const M = 3;                    // margin antar elemen
+const ICON = 26;                // ukuran tombol/tab
+const TOP_H = ICON + 2 * M;     // tinggi bar atas = 32
+const COL_W = ICON + 2 * M;     // lebar kolom kiri = 32
+const HOT_W = 8;                // lebar zona pemicu tab di tepi kiri
+const UI_DIR = path.join(__dirname, 'ui');
+
+// DNS-over-HTTPS: DNS terenkripsi, melewati pemblokiran situs yang hanya dilakukan lewat DNS oleh ISP.
+// Hanya server tetap ini yang diizinkan (tanpa input URL bebas).
+const DNS_SERVERS = {
+  system: null,
+  cloudflare: 'https://cloudflare-dns.com/dns-query',
+  'cloudflare-aman': 'https://security.cloudflare-dns.com/dns-query',   // + blokir situs malware
+  google: 'https://dns.google/dns-query',
+  quad9: 'https://dns.quad9.net/dns-query',                              // + blokir situs malware
+};
+let appliedDns = null;
+function applyDns() {
+  if (appliedDns === settings.dns) return;
+  appliedDns = settings.dns;
+  const url = DNS_SERVERS[settings.dns];
+  try {
+    if (url) app.configureHostResolver({ secureDnsMode: 'automatic', secureDnsServers: [url] });
+    else app.configureHostResolver({ secureDnsMode: 'off', secureDnsServers: [] });
+  } catch { /* versi lama: abaikan */ }
+}
+const ENGINES = {
+  google: 'https://www.google.com/search?q=',
+  bing: 'https://www.bing.com/search?q=',
+  ddg: 'https://duckduckgo.com/?q=',
+  brave: 'https://search.brave.com/search?q=',
+};
+const FOLDER_ICONS = ['folder', 'star', 'heart', 'bookmark', 'home', 'briefcase', 'code', 'music', 'video', 'image',
+  'book', 'globe', 'cart', 'mail', 'cloud', 'bolt', 'flame', 'game', 'coffee', 'user', 'shield', 'chat'];
+
+const DEFAULTS = {
+  newTabUrl: 'https://homepage.masgal.workers.dev',
+  searchEngine: 'google',
+  windowOpacity: 1,     // 0.4 - 1
+  material: 'acrylic',  // acrylic | mica | tabbed | none
+  tint: 55,             // 0 - 100
+  accent: '#422f3e',
+  tabMode: 'auto',      // auto | always | hidden
+  gearAlways: false,    // tombol pengaturan selalu tampil (kalau false: ikut hide seperti tab)
+  favMode: 'auto',      // auto | always | hidden (favorit pojok kiri bawah)
+  dns: 'cloudflare',    // system | cloudflare | cloudflare-aman | google | quad9 (DNS-over-HTTPS)
+  autoUpdate: true,     // cek pembaruan Chromium/Electron otomatis (saat mulai & tiap 12 jam)
+  lang: 'id',           // bahasa situs (Accept-Language) & bahasa menu Chromium (berlaku penuh setelah restart)
+  notifMute: false,     // bisukan semua notifikasi situs
+  sleepMin: 15,         // tab latar belakang tidur setelah N menit (0 = mati)
+  noSleep: [],          // situs yang tidak pernah ditidurkan
+  askPerms: true,       // tanya dulu sebelum situs memakai kamera/mikrofon/lokasi/notifikasi
+  unlock: true,         // izinkan salin teks & klik kanan walau situs melarang
+  shieldOff: [],        // situs yang dikecualikan dari perisai
+  shield: true,         // blokir iklan/pelacak/popup, upgrade https, konfirmasi file program
+};
+
+/* ------------------------------------------------------------------ */
+/*  Pengaturan                                                         */
+/* ------------------------------------------------------------------ */
+let settings = { ...DEFAULTS };
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+
+function toUrl(text) {
+  const t = String(text || '').trim();
+  if (!t || /\s/.test(t)) return null;
+  if (/^https?:\/\//i.test(t)) { try { return new URL(t).href; } catch { return null; } }
+  if (/^(localhost|(\d{1,3}\.){3}\d{1,3})(:\d+)?([/?#].*)?$/i.test(t)) return 'http://' + t;
+  if (/^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(t)) return 'https://' + t;
+  return null;
+}
+
+function sanitize(s) {
+  const o = { ...DEFAULTS };
+  const nt = toUrl(s.newTabUrl);
+  if (nt && !/^https:\/\/(www\.google\.com|www\.homepage\.masgal\.workers\.dev)\/?$/i.test(nt)) o.newTabUrl = nt;   // bawaan lama (Google) & alamat www yang salah otomatis diganti ke homepage
+  if (ENGINES[s.searchEngine]) o.searchEngine = s.searchEngine;
+  const op = Number(s.windowOpacity);
+  if (Number.isFinite(op)) o.windowOpacity = Math.min(1, Math.max(0.4, op));
+  if (['acrylic', 'mica', 'tabbed', 'none'].includes(s.material)) o.material = s.material;
+  const t = Number(s.tint);
+  if (Number.isFinite(t)) o.tint = Math.min(100, Math.max(0, t));
+  if (typeof s.accent === 'string' && /^#[0-9a-f]{6}$/i.test(s.accent)) o.accent = s.accent;
+  if (['auto', 'always', 'hidden'].includes(s.tabMode)) o.tabMode = s.tabMode;
+  if (['auto', 'always', 'hidden'].includes(s.favMode)) o.favMode = s.favMode;
+  else if (s.showFavorites === false) o.favMode = 'hidden';   // migrasi dari versi lama
+  o.gearAlways = s.gearAlways === true;
+  o.shield = s.shield !== false;
+  o.unlock = s.unlock !== false;
+  o.askPerms = s.askPerms !== false;
+  o.notifMute = s.notifMute === true;
+  if (['id', 'en-US'].includes(s.lang)) o.lang = s.lang;
+  o.autoUpdate = s.autoUpdate !== false;
+  o.sleepMin = [0, 5, 15, 30, 60].includes(s.sleepMin) ? s.sleepMin : 15;
+  o.noSleep = (Array.isArray(s.noSleep) ? s.noSleep : []).filter((h) => typeof h === 'string' && /^[a-z0-9.-]{3,100}$/i.test(h)).slice(0, 100);
+  if (Object.keys(DNS_SERVERS).includes(s.dns)) o.dns = s.dns;
+  o.shieldOff = (Array.isArray(s.shieldOff) ? s.shieldOff : []).filter((h) => typeof h === 'string' && /^[a-z0-9.-]{3,100}$/i.test(h)).slice(0, 100);
+  return o;
+}
+function loadSettings() {
+  try { settings = sanitize({ ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }); }
+  catch { settings = { ...DEFAULTS }; }
+}
+function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch { /* abaikan */ } }
+function updateSettings(patch) { const old = settings.lang; settings = sanitize({ ...settings, ...patch }); saveSettings(); applySettings(); if (settings.lang !== old) applyLang(); }
+
+const normalizeInput = (t) => toUrl(t) || ENGINES[settings.searchEngine] + encodeURIComponent(String(t).trim());
+
+/* ------------------------------------------------------------------ */
+/*  Favorit (folder + situs)                                           */
+/* ------------------------------------------------------------------ */
+let favorites = { folders: [] };
+if (process.platform === 'win32') app.setAppUserModelId('local.tic');   // wajib agar notifikasi Windows tampil
+const profiles = new Profiles();
+// Data profil (favorit, pin, izin, sesi tab) dienkripsi bila profil berpassword. Kunci hanya di memori.
+let profKey = null;
+const readJsonP = (file) => vault.dec(profKey, fs.readFileSync(file, 'utf8')).obj;
+function writeJsonP(file, obj) {
+  const p = profiles.get(profiles.active);
+  if (p && p.pass && !profKey) return;   // profil terkunci: jangan menimpa file terenkripsi
+  fs.writeFileSync(file, profKey ? vault.enc(profKey, obj) : JSON.stringify(obj, null, 2));
+}
+const PROFILE_FILES = ['favorites.json', 'pins.json', 'permissions.json', 'session.json'];
+// Ubah bentuk simpanan satu profil: dari kunci lama (atau teks biasa) ke kunci baru (atau teks biasa)
+function reencryptProfile(id, oldKey, newKey) {
+  for (const name of PROFILE_FILES) {
+    const f = profiles.file_(id, name);
+    let text;
+    try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    let obj;
+    try { obj = vault.dec(oldKey, text).obj; } catch { try { obj = vault.dec(newKey, text).obj; } catch { continue; } }
+    try { fs.writeFileSync(f, newKey ? vault.enc(newKey, obj) : JSON.stringify(obj, null, 2)); } catch { /* abaikan */ }
+  }
+}
+const favFile = () => profiles.file_(profiles.active, 'favorites.json');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const isHttpOrData = (u) => typeof u === 'string' && /^(https?:\/\/|data:image\/)/i.test(u);
+const isHttp = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
+
+function sanitizeFavs(d) {
+  const folders = [];
+  for (const f of (d && Array.isArray(d.folders) ? d.folders : [])) {
+    if (!f || typeof f !== 'object') continue;
+    const items = [];
+    for (const it of Array.isArray(f.items) ? f.items : []) {
+      if (it && isHttp(it.url)) items.push({ id: String(it.id || uid()), title: String(it.title || it.url).slice(0, 200), url: it.url });
+    }
+    folders.push({
+      id: String(f.id || uid()),
+      name: String(f.name || 'Folder').slice(0, 40),
+      icon: FOLDER_ICONS.includes(f.icon) ? f.icon : 'folder',
+      color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : '#7a4a6e',
+      items,
+    });
+  }
+  return { folders };
+}
+function loadFavs() {
+  try { favorites = sanitizeFavs(readJsonP(favFile())); } catch { favorites = { folders: [] }; }
+}
+function saveFavs() { try { writeJsonP(favFile(), favorites); } catch { /* abaikan */ } }
+
+function currentPage() {
+  const t = tabs.get(activeId);
+  return t && isHttp(t.url) ? { title: t.title || t.url, url: t.url } : null;
+}
+function addCurrentTo(folder) {
+  const p = currentPage();
+  if (!p || folder.items.some((i) => i.url === p.url)) return;
+  folder.items.push({ id: uid(), title: String(p.title).slice(0, 200), url: p.url });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Pin (maks 5) + badge notifikasi                                    */
+/* ------------------------------------------------------------------ */
+const MAX_PINS = 5;
+let pins = [];
+const pinFile = () => profiles.file_(profiles.active, 'pins.json');
+const normUrl = (u) => { try { const x = new URL(u); x.hash = ''; return x.href; } catch { return String(u); } };
+const hostOfUrl = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+function loadPins() {
+  try {
+    const d = readJsonP(pinFile());
+    pins = (Array.isArray(d) ? d : []).filter((x) => x && isHttp(x.url)).slice(0, MAX_PINS).map((x) => ({
+      id: String(x.id || uid()), url: x.url, title: String(x.title || x.url).slice(0, 120),
+      favicon: typeof x.favicon === 'string' && /^(https?:|data:image\/)/i.test(x.favicon) ? x.favicon : '',
+    }));
+  } catch { pins = []; }
+}
+function savePins() { try { writeJsonP(pinFile(), pins); } catch { /* abaikan */ } }
+// Jumlah notifikasi dibaca dari judul halaman, mis. "(3) WhatsApp", "(12) Gmail", "[2] Discord"
+function parseBadge(title) {
+  const m = /^\s*[([]\s*(\d{1,4})\s*\+?\s*[)\]]/.exec(String(title || ''));
+  return m ? Number(m[1]) : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  State                                                              */
+/* ------------------------------------------------------------------ */
+let win = null, ui = null, rail = null, favs = null;
+const tabs = new Map();
+let order = [];
+let activeId = null;
+let nextId = 1;
+let fsTab = null;
+let railSize = { w: 0, h: 0 };
+let favsSize = { w: 0, h: 0 };
+let favsMode = 'closed';        // closed | menu | add
+let favsAnchorX = 100;
+let blockedCount = 0;
+const blockLog = [];
+// Izin situs: selalu tanya. "Selalu izinkan" disimpan per profil & per situs (permissions.json) dan bisa dicabut di Pengaturan > Izin.
+const PERM_LABEL = { camera: 'kamera', microphone: 'mikrofon', geolocation: 'lokasi', notifications: 'notifikasi', 'clipboard-read': 'isi clipboard', 'local-fonts': 'font lokal' };
+let grants = {};
+const permFile = () => profiles.file_(profiles.active, 'permissions.json');
+function loadPerms() {
+  grants = {};
+  try {
+    const d = readJsonP(permFile());
+    for (const [h, v] of Object.entries(d)) if (/^[a-z0-9.:\-\[\]]{1,100}$/i.test(h) && Array.isArray(v)) grants[h] = v.filter((k) => PERM_LABEL[k]);
+  } catch { /* belum ada */ }
+}
+const savePerms = () => { try { writeJsonP(permFile(), grants); } catch { /* abaikan */ } };
+const granted = (h, k) => !!(grants[h] && grants[h].includes(k));
+function permKeys(permission, details) {
+  if (permission === 'media') {
+    const m = (details && (details.mediaTypes || (details.mediaType ? [details.mediaType] : []))) || [];
+    const k = [];
+    if (m.includes('video')) k.push('camera');
+    if (m.includes('audio')) k.push('microphone');
+    return k.length ? k : ['camera', 'microphone'];
+  }
+  return PERM_LABEL[permission] ? [permission] : [];
+}
+const permQ = [];
+let permCur = null;
+function nextPerm() {
+  if (permCur || !permQ.length || !ui || ui.webContents.isDestroyed()) return;
+  permCur = permQ.shift();
+  ui.webContents.send('perm:ask', { id: permCur.id, host: permCur.host, keys: permCur.keys.map((k) => PERM_LABEL[k]) });
+  const id = permCur.id;
+  permCur.timer = setTimeout(() => answerPerm(id, 'deny'), 90000);
+}
+function answerPerm(id, ans) {
+  if (!permCur || permCur.id !== id) return;
+  clearTimeout(permCur.timer);
+  const r = permCur; permCur = null;
+  if (ans === 'always') { grants[r.host] = [...new Set([...(grants[r.host] || []), ...r.keys])]; savePerms(); }
+  try { r.cb(ans === 'always' || ans === 'once'); } catch { /* tab sudah ditutup */ }
+  if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('perm:close', { id });
+  push(); nextPerm();
+}
+function dropPerms(wc) {
+  for (let i = permQ.length - 1; i >= 0; i--) if (permQ[i].wc === wc) { try { permQ[i].cb(false); } catch { /* abaikan */ } permQ.splice(i, 1); }
+  if (permCur && permCur.wc === wc) answerPerm(permCur.id, 'deny');
+}
+// Situs login/pembayaran: popup & redirect-nya dibiarkan (login Google/Apple/Microsoft dll. memakai popup yang butuh window.opener)
+const AUTH_HOSTS = ['accounts.google.com', 'accounts.youtube.com', 'appleid.apple.com', 'idmsa.apple.com', 'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com',
+  'github.com', 'gitlab.com', 'discord.com', 'www.facebook.com', 'm.facebook.com', 'facebook.com', 'x.com', 'twitter.com', 'api.twitter.com', 'www.linkedin.com',
+  'auth0.com', 'okta.com', 'clerk.com', 'clerk.accounts.dev', 'stripe.com', 'paypal.com', 'claude.ai', 'anthropic.com', 'openai.com', 'chatgpt.com', 'cloudflare.com', 'challenges.cloudflare.com'];
+const isAuthHost = (h) => !!h && AUTH_HOSTS.some((x) => h === x || h.endsWith('.' + x));
+const isAuthUrl = (u) => { const h = hostOfUrl(u); return isAuthHost(h) || (/\/(oauth2?|authorize|signin|sign-in|sso|login)(\/|\?|$)/i.test(u) && !shield.blockedHost(h)); };
+const shieldOn = (u) => { if (!settings.shield) return false; const h = hostOfUrl(u); return !settings.shieldOff.some((x) => h === x || h.endsWith('.' + x)); };
+function noteBlock(kind, url) {
+  blockedCount++;
+  blockLog.push({ kind, url: String(url).slice(0, 140) }); if (blockLog.length > 8) blockLog.shift();
+  push();
+}
+const upgrades = new Map(), httpOk = new Set();
+let locked = false;             // profil berpassword dikunci saat aplikasi dibuka
+let uiH = TOP_H;                // tinggi view bar atas (membesar sebentar untuk tooltip pin)
+
+const views = () => [ui, rail, favs];
+function viewOf(e) {
+  if (e.sender === ui?.webContents) return 'ui';
+  if (e.sender === rail?.webContents) return 'rail';
+  if (e.sender === favs?.webContents) return 'favs';
+  return null;
+}
+const isUi = (e) => viewOf(e) !== null;
+const activeTab = () => tabs.get(activeId);
+
+/* ------------------------------------------------------------------ */
+/*  Kirim state ke UI                                                  */
+/* ------------------------------------------------------------------ */
+let pushPending = false;
+function push() {
+  if (pushPending) return;
+  pushPending = true;
+  setImmediate(() => { pushPending = false; broadcast(); });
+}
+function broadcast() {
+  if (!ui || views().some((v) => v.webContents.isDestroyed())) return;
+  const t = activeTab();
+  const wc = t && t.view && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
+  const state = {
+    tabs: order.map((id) => {
+      const x = tabs.get(id);
+      return { id, title: x.title, favicon: x.favicon, url: x.url, loading: x.loading, badge: parseBadge(x.title), sleeping: !x.view };
+    }),
+    activeId,
+    canGoBack: !!wc && wc.navigationHistory.canGoBack(),
+    settings,
+    favorites,
+    favsMode,
+    pins: pins.map((p) => {
+      const h = hostOfUrl(p.url);
+      const badge = Math.max(0, ...order.map((id) => tabs.get(id)).filter((t) => hostOfUrl(t.url) === h).map((t) => parseBadge(t.title)));
+      return { id: p.id, url: p.url, title: p.title, favicon: p.favicon, badge };
+    }),
+    pinnedId: (() => { const p = currentPage(); const k = p && normUrl(p.url); const f = k && pins.find((x) => normUrl(x.url) === k); return f ? f.id : null; })(),
+    pinsFull: pins.length >= MAX_PINS,
+    media,
+    blocked: blockedCount,
+    blockLog,
+    permGrants: Object.entries(grants).map(([host, keys]) => ({ host, keys })),
+    learned: shield.learnedCount(),
+    appUpd: { ...appUpd, current: app.getVersion(), chromium: process.versions.chrome },
+    siteHost: (() => { const t = activeTab(); return t && isHttp(t.url) ? hostOfUrl(t.url) : ''; })(),
+    activeProfile: profiles.active,
+    locked,
+    downloads: dl.list(),
+  };
+  for (const v of views()) v.webContents.send('state', state);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Layout                                                             */
+/* ------------------------------------------------------------------ */
+function layout() {
+  if (!win || win.isDestroyed()) return;
+  const [w, h] = win.getContentSize();
+  const full = fsTab !== null;
+  const avail = Math.max(0, h - TOP_H);
+
+  ui.setVisible(!full);
+  rail.setVisible(!full && !locked);
+  favs.setVisible(!full && !locked && (settings.favMode !== 'hidden' || favsMode === 'add'));
+
+  const t = activeTab();
+  if (t && t.view) t.view.setBounds({ x: 0, y: full ? 0 : TOP_H, width: w, height: full ? h : avail });
+  ui.setBounds({ x: 0, y: 0, width: w, height: locked ? h : Math.min(h, Math.max(TOP_H, uiH)) });
+
+  const reserve = settings.favMode !== 'hidden' ? COL_W + 4 : 0;
+  rail.setBounds({
+    x: 0, y: TOP_H,
+    width: Math.min(w, Math.max(1, railSize.w)),
+    height: Math.min(Math.max(1, avail - reserve), Math.max(1, railSize.h)),
+  });
+
+  const fw = Math.min(w, Math.max(1, favsSize.w));
+  const fh = Math.min(avail, Math.max(1, favsSize.h));
+  if (favsMode === 'add') favs.setBounds({ x: Math.max(0, Math.min(favsAnchorX, w - fw)), y: TOP_H + 2, width: fw, height: fh });
+  else favs.setBounds({ x: 0, y: h - fh, width: fw, height: fh });   // closed / menu: menempel di pojok kiri bawah
+}
+
+function front() {
+  for (const v of views()) win.contentView.addChildView(v);   // UI selalu di atas halaman
+}
+
+/* ------------------------------------------------------------------ */
+/*  Tab                                                                */
+/* ------------------------------------------------------------------ */
+function peekRail() {
+  if (rail && !rail.webContents.isDestroyed()) rail.webContents.send('peek');
+}
+
+function createTab(url, { background = false, popup = false } = {}) {
+  if (locked) return null;
+  const id = nextId++;
+  const tab = { id, view: null, lastActive: Date.now(), sleeping: false, firstUrl: url || '', openerUrl: (activeTab() && activeTab().url) || '', title: 'Tab baru', favicon: '', url: url || '', loading: false, gesture: 0, popup, born: Date.now() };
+  tabs.set(id, tab);
+  order.push(id);
+  buildView(tab);
+  tab.view.webContents.loadURL(url || settings.newTabUrl).catch(() => {});
+  if (background) push(); else activate(id);
+  peekRail();
+  return tab;
+}
+
+function buildView(tab) {
+  const view = new WebContentsView({
+    webPreferences: { partition: profiles.partition(profiles.active), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false },
+  });
+  view.setBackgroundColor('#ffffff');
+  try { view.webContents.setWebRTCIPHandlingPolicy('default_public_interface_only'); } catch { /* abaikan */ }
+  tab.view = view;
+  wireTab(tab);
+}
+// Tab tidur: halaman dibuang dari memori, entri tab tetap ada dan dimuat ulang saat dibuka.
+function wake(tab) {
+  if (tab.view) return;
+  buildView(tab);
+  tab.sleeping = false;
+  if (isHttp(tab.url)) tab.view.webContents.loadURL(tab.url).catch(() => {});
+}
+function sleepTab(t) {
+  if (!t.view || t.id === activeId) return;
+  const wc = t.view.webContents;
+  if (!wc.isDestroyed()) dropPerms(wc);
+  try { win.contentView.removeChildView(t.view); } catch { /* abaikan */ }
+  if (!wc.isDestroyed()) wc.close();
+  t.view = null; t.sleeping = true; t.loading = false; t.click = null;
+  push();
+}
+const hostMatch = (h, x) => h === x || h.endsWith('.' + x);
+function canSleep(t, now) {
+  if (!t.view || t.id === activeId || t.view.webContents.isDestroyed()) return false;
+  if (now - (t.lastActive || 0) < settings.sleepMin * 60000) return false;
+  const wc = t.view.webContents;
+  if (!isHttp(t.url) || t.loading || wc.isLoading() || wc.isCurrentlyAudible() || wc.isDevToolsOpened()) return false;
+  if (media && media.tabId === t.id) return false;
+  if (fsTab === t.id) return false;
+  const h = hostOfUrl(t.url);
+  if (!h || settings.noSleep.some((x) => hostMatch(h, x))) return false;
+  if (pins.some((p) => hostMatch(h, hostOfUrl(p.url)))) return false;   // situs yang di-pin tetap hidup
+  if (granted(h, 'notifications')) return false;                         // situs dengan izin notifikasi tetap hidup
+  return true;
+}
+function sweepSleep() {
+  if (!win || !settings.sleepMin) return;
+  const now = Date.now();
+  for (const t of [...tabs.values()]) if (canSleep(t, now)) sleepTab(t);
+}
+
+function wireTab(tab) {
+  const wc = tab.view.webContents;
+  wc.on('page-title-updated', (_e, title) => { tab.title = title || tab.title; push(); });
+  wc.on('page-favicon-updated', (_e, icons) => {
+    tab.favicon = icons[0] || '';
+    const h = hostOfUrl(tab.url);
+    let changed = false;
+    for (const p of pins) if (tab.favicon && !p.favicon && hostOfUrl(p.url) === h) { p.favicon = tab.favicon; changed = true; }
+    if (changed) savePins();
+    push();
+  });
+  wc.on('did-start-loading', () => { tab.loading = true; push(); });
+  wc.on('did-stop-loading', () => { tab.loading = false; tab.url = wc.getURL(); push(); });
+  wc.on('did-navigate', (_e, url) => {
+    tab.url = url; tab.favicon = '';
+    try { tab.title = new URL(url).host; } catch { /* abaikan */ }
+    push();
+  });
+  wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) { tab.url = url; push(); } });
+
+  // "gesture" = klik/ketikan pengguna terakhir di tab ini; popup & pindah halaman lintas-situs tanpa gesture dianggap iklan
+  const stamp = () => { tab.gesture = Date.now(); };
+  // klik asli (kiri / Enter) di frame utama, dilaporkan preload-media.js; klik kanan & klik di iframe tidak dihitung
+  wc.ipc.on('gb:click', (e, d) => {
+    if (!d || e.senderFrame !== wc.mainFrame) return;
+    stamp(); tab.click = { t: Date.now(), interactive: !!d.interactive, href: typeof d.href === 'string' ? d.href : '' };
+  });
+  // klik notifikasi -> situs memanggil window.focus(): buka tab-nya (hanya situs ber-izin notifikasi, maks 1x/10 dtk)
+  let lastFocus = 0;
+  wc.ipc.on('gb:focus', (e) => {
+    if (e.senderFrame !== wc.mainFrame || settings.notifMute || Date.now() - lastFocus < 10000) return;
+    if (!granted(hostOfUrl(tab.url), 'notifications') || !tabs.has(tab.id)) return;
+    lastFocus = Date.now();
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+    if (activeId !== tab.id && !locked) activate(tab.id);
+  });
+  const recent = (ms) => Date.now() - tab.gesture < ms;
+  const site = (h) => h.split('.').slice(-2).join('.');
+  const norm = (u) => { try { const x = new URL(u); x.hash = ''; return x.href; } catch { return String(u); } };
+  let tarpitNext = false, authNext = false;
+  // Popup iklan "ditelan": jendela disembunyikan lalu dihancurkan, sehingga skrip iklan mengira popup berhasil
+  // (kalau dijawab "gagal", skrip biasanya mengalihkan halaman ini sendiri ke iklan).
+  const tarpit = (kind, url) => { noteBlock(kind, url); tarpitNext = true; return { action: 'allow', overrideBrowserWindowOptions: { show: false, width: 1, height: 1, webPreferences: { sandbox: true, javascript: false } } }; };
+  wc.on('did-create-window', (child) => {
+    if (tarpitNext) { tarpitNext = false; setImmediate(() => { try { child.destroy(); } catch { /* abaikan */ } }); return; }
+    if (authNext) {   // popup login: jendela sungguhan (window.opener tetap hidup agar hasil login kembali ke halaman asal)
+      authNext = false;
+      try { child.setMenuBarVisibility(false); child.webContents.setWindowOpenHandler(({ url }) => { if (isHttp(url)) child.webContents.loadURL(url).catch(() => {}); return { action: 'deny' }; }); } catch { /* abaikan */ }
+    }
+  });
+  wc.setWindowOpenHandler(({ url, features, disposition }) => {
+    const blank = !url || url === 'about:blank';   // login sering membuka jendela kosong dulu lalu mengarahkannya
+    if (!isHttp(url) && !blank) return { action: 'deny' };
+    const authWin = { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, show: true, webPreferences: { sandbox: true, contextIsolation: true } } };
+    if (blank) {
+      if (!shieldOn(tab.url) || (isAuthHost(hostOfUrl(tab.url)) && tab.click && Date.now() - tab.click.t < 60000)) { authNext = true; return authWin; }
+      return tarpit('popup kosong', 'about:blank');
+    }
+    // jendela popup sungguhan (window.open dengan ukuran/fitur) atau URL login harus tetap terhubung ke halaman asal (window.opener);
+    // kalau dijadikan tab biasa, hasil login tidak kembali dan situs menampilkan "Popup was blocked".
+    const asWindow = disposition === 'new-window' || /width|height|popup/i.test(features || '') || isAuthUrl(url);
+    const open = () => { if (asWindow) { authNext = true; return authWin; } createTab(url, { popup: true }); return { action: 'deny' }; };
+    if (!shieldOn(tab.url)) return open();
+    const host = hostOfUrl(url);
+    if (shield.blockedHost(host)) return tarpit('popup iklan', url);
+    // popup login (Google dll.): izinkan bila ada klik asli dalam 60 dtk terakhir (login bisa memanggil popup setelah jeda jaringan)
+    if (isAuthUrl(url) && tab.click && Date.now() - tab.click.t < 60000) {
+      authNext = true;
+      return authWin;
+    }
+    const c = tab.click;
+    const fresh = c && c.interactive && Date.now() - c.t < 1500;
+    if (!fresh) return tarpit('popup', url);
+    // klik pada tautan A tetapi skrip malah membuka situs lain B = iklan yang menumpang klik
+    if (c.href && site(host) !== site(hostOfUrl(c.href)) && site(host) !== site(hostOfUrl(tab.url)) && norm(url) !== norm(c.href)) return tarpit('popup tumpangan', url);
+    return open();
+  });
+  wc.on('will-navigate', (e, url) => {
+    if (!isHttp(url)) { e.preventDefault(); return; }
+    if (!shieldOn(tab.url)) return;
+    const cross = tab.url && site(hostOfUrl(url)) !== site(hostOfUrl(tab.url));
+    if (!cross) return;
+    if (isAuthHost(hostOfUrl(url)) || isAuthHost(hostOfUrl(tab.url))) return;   // alur login: dari/ke situs login tidak dihalangi
+    const c = tab.click;
+    const hijack = c && c.href && Date.now() - c.t < 30000 && site(hostOfUrl(url)) !== site(hostOfUrl(c.href));
+    if (shield.blockedHost(hostOfUrl(url)) || !recent(30000) || hijack) { e.preventDefault(); noteBlock('pindah halaman', url); }
+  });
+  // Renderer mati/macet (mis. situs berat seperti Photopea memuat ribuan font): muat ulang otomatis agar tab tidak blank selamanya
+  let crashes = 0, lastCrash = 0;
+  wc.on('render-process-gone', (_e, d) => {
+    if (!d || d.reason === 'clean-exit' || d.reason === 'killed' || wc.isDestroyed() || !isHttp(tab.url)) return;
+    const now = Date.now();
+    crashes = now - lastCrash < 60000 ? crashes + 1 : 1; lastCrash = now;
+    if (crashes <= 2) setTimeout(() => { if (!wc.isDestroyed()) wc.loadURL(tab.url).catch(() => {}); }, 500);
+  });
+  wc.on('did-fail-load', (_e, code, _d, vurl, isMain) => {
+    if (!isMain || code === -3) return;
+    const orig = upgrades.get(vurl);
+    if (orig) { upgrades.delete(vurl); httpOk.add(hostOfUrl(orig)); wc.loadURL(orig).catch(() => {}); }
+  });
+  wc.on('dom-ready', () => {
+    if (shieldOn(wc.getURL()) && !shield.SKIP_TOP.test(hostOfUrl(wc.getURL()))) wc.insertCSS(shield.COSMETIC).catch(() => {});
+    if (settings.unlock && isHttp(wc.getURL())) wc.insertCSS('html,body,body *:not(input):not(textarea){-webkit-user-select:text!important;user-select:text!important}').catch(() => {});
+  });
+
+  wc.on('enter-html-full-screen', () => { if (tab.id === activeId) { fsTab = tab.id; win.setFullScreen(true); layout(); } });
+  wc.on('leave-html-full-screen', () => { if (fsTab === tab.id) { fsTab = null; win.setFullScreen(false); layout(); } });
+  wc.on('before-input-event', onKey);
+
+  wc.on('context-menu', (_e, p) => {
+    const items = [];
+    if (isHttp(p.linkURL)) {
+      items.push(
+        { label: 'Buka tautan di tab baru', click: () => createTab(p.linkURL) },
+        { label: 'Salin alamat tautan', click: () => clipboard.writeText(p.linkURL) },
+        { type: 'separator' },
+      );
+    }
+    if (p.mediaType === 'image' && isHttpOrData(p.srcURL)) {
+      items.push(
+        { label: 'Simpan gambar...', click: () => wc.downloadURL(p.srcURL) },
+        { label: 'Salin gambar', click: () => wc.copyImageAt(p.x, p.y) },
+        { label: 'Buka gambar di tab baru', enabled: isHttp(p.srcURL), click: () => createTab(p.srcURL) },
+        { label: 'Salin alamat gambar', enabled: isHttp(p.srcURL), click: () => clipboard.writeText(p.srcURL) },
+        { type: 'separator' },
+      );
+    }
+    if (isHttp(p.linkURL)) items.splice(items.findIndex((x) => x.type === 'separator'), 0, { label: 'Unduh tautan', click: () => wc.downloadURL(p.linkURL) });
+    if (p.selectionText) items.push({ role: 'copy', label: 'Salin' });
+    if (p.isEditable) items.push({ role: 'paste', label: 'Tempel' });
+    if (items.length && items[items.length - 1].type !== 'separator') items.push({ type: 'separator' });
+    items.push(
+      { label: 'Kembali', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: 'Muat ulang', click: () => wc.reload() },
+      { type: 'separator' },
+      { label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) },
+    );
+    Menu.buildFromTemplate(items).popup();
+  });
+}
+
+function activate(id) {
+  const t = tabs.get(id);
+  if (!t) return;
+  const prev = tabs.get(activeId);
+  if (prev && prev !== t) { prev.lastActive = Date.now(); if (prev.view) win.contentView.removeChildView(prev.view); }
+  wake(t);
+  t.lastActive = Date.now();
+  activeId = id;
+  win.contentView.addChildView(t.view);
+  front();
+  layout();
+  t.view.webContents.focus();
+  push();
+}
+
+const popupCloses = new Map();
+function closeTab(id) {
+  const t = tabs.get(id);
+  if (!t) return;
+  // tab yang dibuka otomatis oleh halaman lalu langsung ditutup pengguna berulang kali -> dipelajari sebagai iklan
+  if (t.popup && settings.shield && Date.now() - t.born < 25000) {
+    const opener = hostOfUrl(t.openerUrl || '');
+    for (const h of new Set([hostOfUrl(t.url), hostOfUrl(t.firstUrl || '')])) {
+      if (!h || h === opener) continue;
+      const n = (popupCloses.get(h) || 0) + 1; popupCloses.set(h, n);
+      if (n >= 3 && shield.learn(h)) noteBlock('dipelajari', h);
+    }
+  }
+  if (t.view) dropPerms(t.view.webContents);
+  const idx = order.indexOf(id);
+  order.splice(idx, 1);
+  tabs.delete(id);
+  if (fsTab === id) { fsTab = null; win.setFullScreen(false); }
+  if (t.view) {
+    win.contentView.removeChildView(t.view);
+    if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
+  }
+  if (!order.length) { activeId = null; createTab(settings.newTabUrl); return; }
+  if (activeId === id) { activeId = null; activate(order[Math.min(idx, order.length - 1)]); }
+  else push();
+}
+
+function switchBy(delta) {
+  if (order.length < 2) return;
+  activate(order[(order.indexOf(activeId) + delta + order.length) % order.length]);
+  peekRail();
+}
+
+function navigate(url, newTab) {
+  const t = activeTab();
+  if (newTab || !t) { createTab(url); return; }
+  t.view.webContents.loadURL(url).catch(() => {});
+  t.view.webContents.focus();
+}
+function focusAddress() { ui.webContents.focus(); ui.webContents.send('focus-address'); }
+function togglePanel() { rail.webContents.focus(); rail.webContents.send('panel:toggle'); }
+function goBack() { const t = activeTab(); if (t) t.view.webContents.navigationHistory.goBack(); }
+function goForward() { const t = activeTab(); if (t) t.view.webContents.navigationHistory.goForward(); }
+function reloadOrStop() {
+  const t = activeTab(); if (!t) return;
+  if (t.loading) t.view.webContents.stop(); else t.view.webContents.reload();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Pintasan keyboard                                                  */
+/* ------------------------------------------------------------------ */
+// Screenshot halaman aktif: disimpan ke folder Unduhan (tercatat di daftar unduhan) dan disalin ke clipboard
+async function takeShot() {
+  const t = tabs.get(activeId);
+  if (!t || t.view.webContents.isDestroyed()) return;
+  try {
+    const img = await t.view.webContents.capturePage();
+    if (img.isEmpty()) return;
+    const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+    const name = `Screenshot ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.png`;
+    const dir = app.getPath('downloads');
+    fs.mkdirSync(dir, { recursive: true });
+    const p = uniquePath(dir, name);
+    fs.writeFileSync(p, img.toPNG());
+    dl.addFile(p);
+    try { clipboard.writeImage(img); } catch { /* clipboard tidak tersedia */ }
+    if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('shot:done');
+  } catch { /* abaikan */ }
+}
+ipcMain.on('shot:take', (e) => { if (isUi(e)) takeShot(); });
+
+function onKey(e, input) {
+  if (input.type !== 'keyDown' || locked) return;
+  const mac = process.platform === 'darwin';
+  const mod = mac ? input.meta : input.control;
+  const k = input.key;
+  const lk = k.toLowerCase();
+  let handled = true;
+
+  if (mod && !input.alt && lk === 't') createTab(settings.newTabUrl);
+  else if (mod && lk === 'w') closeTab(activeId);
+  else if ((mod && lk === 'l') || k === 'F6' || (!mac && input.alt && lk === 'd')) focusAddress();
+  else if ((mod && lk === 'r') || k === 'F5') reloadOrStop();
+  else if (mod && !input.shift && lk === 'd') ui.webContents.send('open-add-fav');
+  else if (mod && !input.shift && lk === 'b') updateSettings({ tabMode: settings.tabMode === 'hidden' ? 'auto' : 'hidden' });
+  else if (mod && input.shift && lk === 'b') updateSettings({ favMode: settings.favMode === 'hidden' ? 'auto' : 'hidden' });
+  else if ((!mac && input.alt && k === 'ArrowLeft') || (mac && input.meta && k === '[')) goBack();
+  else if ((!mac && input.alt && k === 'ArrowRight') || (mac && input.meta && k === ']')) goForward();
+  else if (input.control && k === 'Tab') switchBy(input.shift ? -1 : 1);
+  else if (mod && /^[1-9]$/.test(k)) {
+    const i = k === '9' ? order.length - 1 : Number(k) - 1;
+    if (order[i] !== undefined) { activate(order[i]); peekRail(); }
+  }
+  else if (mod && input.shift && lk === 's') takeShot();
+  else if (mod && k === ',') togglePanel();
+  else if (k === 'F12' || (mod && input.shift && lk === 'i')) { const t = activeTab(); if (t) t.view.webContents.toggleDevTools(); }
+  else handled = false;
+
+  if (handled) e.preventDefault();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Pengaturan -> terapkan                                             */
+/* ------------------------------------------------------------------ */
+function applyMaterial() {
+  const m = settings.material;
+  if (process.platform === 'win32') win.setBackgroundMaterial(m);
+  if (process.platform === 'darwin') win.setVibrancy(m === 'none' ? null : 'under-window');
+  win.setBackgroundColor(m === 'none' || process.platform === 'linux' ? '#1a1018' : '#00000000');
+}
+function applySettings() {
+  applyDns();
+  win.setOpacity(settings.windowOpacity);
+  applyMaterial();
+  if (settings.favMode === 'hidden' && favsMode === 'menu') favsMode = 'closed';
+  layout();
+  broadcast();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Zona pemicu tab di tepi kiri (dibaca dari posisi kursor)           */
+/* ------------------------------------------------------------------ */
+const FAV_ZONE = 110;            // tinggi zona pemicu favorit di tepi kiri bawah
+let hotRail = false, hotFavs = false;
+function pollHot() {
+  let r = false, f = false;
+  if (win && !win.isDestroyed() && fsTab === null && !locked) {
+    const p = screen.getCursorScreenPoint();
+    const cb = win.getContentBounds();
+    const rx = p.x - cb.x, ry = p.y - cb.y;
+    if (win.isFocused() && rx >= 0 && rx <= HOT_W && ry >= TOP_H && ry <= cb.height) {
+      if (ry >= cb.height - FAV_ZONE) f = true; else r = true;
+    }
+    // kursor ke bar atas (area drag tidak mengirim event mouse ke halaman, jadi tooltip pin perlu info ini)
+    if (uiH > TOP_H && ui && !ui.webContents.isDestroyed()) ui.webContents.send('cursor', { x: rx, y: ry });
+  }
+  if (r !== hotRail) { hotRail = r; if (rail && !rail.webContents.isDestroyed()) rail.webContents.send('rail:hot', r); }
+  if (f !== hotFavs) { hotFavs = f; if (favs && !favs.webContents.isDestroyed()) favs.webContents.send('favs:hot', f); }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Kontrol musik (YouTube dan platform lain lewat Media Session)      */
+/* ------------------------------------------------------------------ */
+const FIND_MEDIA = "const els=[...document.querySelectorAll('video,audio')];const m=els.find(x=>!x.paused&&!x.ended)||els.find(x=>x.currentTime>0)||els[0];";
+const PROBE_JS = "(()=>{" + FIND_MEDIA + "const ms=navigator.mediaSession,md=ms&&ms.metadata;if(!m&&!md)return null;" +
+  "return{title:String((md&&md.title)||document.title||'').slice(0,200),artist:String((md&&md.artist)||'').slice(0,120)," +
+  "playing:m?(!m.paused&&!m.ended):!!(ms&&ms.playbackState==='playing'),loop:!!(m&&m.loop)};})()";
+const CTL_JS = {
+  toggle: "(()=>{" + FIND_MEDIA + "if(m){m.paused?m.play():m.pause();}})()",
+  repeat: "(()=>{" + FIND_MEDIA + "if(m){m.loop=!m.loop;}})()",
+  prev: "(()=>{" + FIND_MEDIA + "const h=(window.__gbMS||{}).previoustrack;if(h){h({action:'previoustrack'});return;}" +
+    "const b=document.querySelector('.ytp-prev-button');if(b&&b.offsetParent&&getComputedStyle(b).display!=='none'){b.click();return;}if(m){m.currentTime=0;}})()",
+  next: "(()=>{" + FIND_MEDIA + "const h=(window.__gbMS||{}).nexttrack;if(h){h({action:'nexttrack'});return;}" +
+    "const b=document.querySelector('.ytp-next-button');if(b&&b.offsetParent&&getComputedStyle(b).display!=='none'){b.click();return;}" +
+    "if(m&&Number.isFinite(m.duration)){m.currentTime=m.duration;}})()",
+};
+let media = null;
+const lastAudible = new Map();
+let mediaBusy = false;
+async function pollMedia() {
+  if (mediaBusy || !win) return;
+  mediaBusy = true;
+  try {
+    const now = Date.now();
+    const audible = [];
+    for (const [id, t] of tabs) {
+      if (!t.view || t.view.webContents.isDestroyed()) continue;
+      if (t.view.webContents.isCurrentlyAudible()) { lastAudible.set(id, now); audible.push(id); }
+    }
+    for (const id of [...lastAudible.keys()]) if (!tabs.has(id)) lastAudible.delete(id);
+    let cand = null;
+    if (audible.length) cand = audible.includes(activeId) ? activeId : audible[audible.length - 1];
+    else {
+      const recent = [...lastAudible].filter(([, ts]) => now - ts < 60000).sort((a, b) => b[1] - a[1])[0];
+      if (recent) cand = recent[0];
+    }
+    let next = null;
+    if (cand && tabs.get(cand) && tabs.get(cand).view) {
+      try {
+        const r = await tabs.get(cand).view.webContents.executeJavaScript(PROBE_JS);
+        if (r) next = { tabId: cand, ...r };
+      } catch { /* halaman sedang berpindah */ }
+    }
+    if (JSON.stringify(next) !== JSON.stringify(media)) { media = next; push(); }
+  } finally { mediaBusy = false; }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Jendela                                                            */
+/* ------------------------------------------------------------------ */
+// Paksa lapisan tampilan digambar ulang (obat "blank" setelah minimize/restore/resize/kunci layar)
+let repaintT = null;
+function repaint() {
+  clearTimeout(repaintT);
+  repaintT = setTimeout(() => {
+    if (!win || win.isDestroyed()) return;
+    try {
+      layout(); front();
+      const t = tabs.get(activeId);
+      for (const v of [...views(), ...(t && t.view ? [t.view] : [])]) { if (!v.webContents.isDestroyed()) v.webContents.invalidate(); }
+    } catch { /* abaikan */ }
+  }, 60);
+}
+
+function createWindow() {
+  const opts = {
+    width: 1280, height: 820, minWidth: 640, minHeight: 420,
+    show: false,
+    title: 'Tic',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    titleBarStyle: 'hidden',
+    backgroundColor: process.platform === 'linux' ? '#1a1018' : '#00000000',
+  };
+  if (process.platform === 'win32') opts.backgroundMaterial = settings.material;
+  if (process.platform === 'darwin') { opts.vibrancy = 'under-window'; opts.trafficLightPosition = { x: 12, y: 9 }; }
+  else opts.titleBarOverlay = { color: '#00000000', symbolColor: '#f6eef4', height: TOP_H };
+
+  win = new BaseWindow(opts);
+
+  const prefs = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
+  ui = new WebContentsView({ webPreferences: prefs });
+  rail = new WebContentsView({ webPreferences: prefs });
+  favs = new WebContentsView({ webPreferences: prefs });
+  for (const v of views()) {
+    v.setBackgroundColor('#00000000');
+    v.webContents.on('before-input-event', onKey);
+    v.webContents.on('will-navigate', (e) => e.preventDefault());
+    v.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  }
+  ui.webContents.loadFile(path.join(UI_DIR, 'topbar.html'));
+  rail.webContents.loadFile(path.join(UI_DIR, 'rail.html'));
+  favs.webContents.loadFile(path.join(UI_DIR, 'favs.html'));
+  front();
+
+  win.on('resize', layout);
+  win.on('enter-full-screen', () => { layout(); repaint(); });
+  win.on('leave-full-screen', () => { layout(); repaint(); });
+  for (const ev of ['restore', 'show', 'focus', 'maximize', 'unmaximize', 'resized', 'moved']) win.on(ev, repaint);
+  for (const ev of ['unlock-screen', 'resume', 'display-metrics-changed']) { try { (ev === 'display-metrics-changed' ? screen : powerMonitor).on(ev, repaint); } catch { /* abaikan */ } }
+  win.on('closed', () => { win = null; app.quit(); });
+
+  applySettings();
+  ui.webContents.once('did-finish-load', () => { if (win) { win.show(); repaint(); setTimeout(repaint, 400); setTimeout(repaint, 1500); } });
+  if (!locked) {
+    let restored = false;
+    try {
+      if (fs.existsSync(restoreFlag())) {
+        fs.rmSync(restoreFlag(), { force: true });
+        const ses = readSession(profiles.active);
+        if (ses.urls.length) { ses.urls.forEach((u) => createTab(u, { background: true })); activate(order[Math.min(ses.active, order.length - 1)]); restored = true; }
+      }
+    } catch { /* abaikan */ }
+    if (!restored) createTab(settings.newTabUrl);
+  }
+  setInterval(pollHot, 100);
+  setInterval(pollMedia, 1000);
+}
+
+/* ------------------------------------------------------------------ */
+/*  IPC                                                                */
+/* ------------------------------------------------------------------ */
+ipcMain.on('ui:ready', (e) => { if (isUi(e)) { layout(); broadcast(); if (viewOf(e) === 'ui') { sendProfiles(); if (permCur) ui.webContents.send('perm:ask', { id: permCur.id, host: permCur.host, keys: permCur.keys.map((k) => PERM_LABEL[k]) }); } } });
+
+ipcMain.on('view:size', (e, s) => {
+  const v = viewOf(e);
+  if (!v || !s || !Number.isFinite(s.w) || !Number.isFinite(s.h)) return;
+  const size = { w: Math.round(Math.min(2000, s.w)), h: Math.round(Math.min(4000, s.h)) };
+  if (v === 'rail') railSize = size; else if (v === 'favs') favsSize = size; else if (v === 'ui') uiH = Math.max(TOP_H, Math.min(560, size.h));
+  layout();
+});
+ipcMain.on('view:focus', (e) => { if (isUi(e)) e.sender.focus(); });
+
+ipcMain.on('nav:go', (e, text) => {
+  if (!isUi(e) || typeof text !== 'string' || !text.trim()) return;
+  navigate(normalizeInput(text), false);
+});
+ipcMain.on('nav:back', (e) => { if (isUi(e)) goBack(); });
+ipcMain.on('nav:forward', (e) => { if (isUi(e)) goForward(); });
+ipcMain.on('nav:reload', (e) => { if (isUi(e)) reloadOrStop(); });
+
+ipcMain.on('tab:new', (e) => { if (isUi(e)) createTab(settings.newTabUrl); });
+ipcMain.on('tab:close', (e, id) => { if (isUi(e) && Number.isInteger(id)) closeTab(id); });
+ipcMain.on('tab:activate', (e, id) => { if (isUi(e) && Number.isInteger(id)) activate(id); });
+
+ipcMain.on('settings:set', (e, patch) => {
+  if (!isUi(e) || !patch || typeof patch !== 'object') return;
+  updateSettings(patch);
+});
+
+/* --- favorit --- */
+function setFavsMode(mode) {
+  if (!['closed', 'menu', 'add'].includes(mode)) return;
+  if (mode === 'menu' && settings.favMode === 'hidden') return;
+  favsMode = mode;
+  layout();
+  if (mode !== 'closed') favs.webContents.focus();
+  push();
+}
+ipcMain.on('favs:mode', (e, d) => { if (isUi(e) && d) setFavsMode(d.mode); });
+ipcMain.on('favs:open-add', (e, d) => {
+  if (!isUi(e) || !d || !Number.isFinite(d.x) || !currentPage()) return;
+  favsAnchorX = Math.max(0, Math.round(d.x) - 6);
+  setFavsMode('add');
+});
+ipcMain.on('favs:folder-save', (e, d) => {
+  if (!isUi(e) || !d || typeof d !== 'object') return;
+  const clean = {
+    name: String(d.name || '').trim().slice(0, 40) || 'Folder',
+    icon: FOLDER_ICONS.includes(d.icon) ? d.icon : 'folder',
+    color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7a4a6e',
+  };
+  let folder = favorites.folders.find((f) => f.id === d.id);
+  if (folder) Object.assign(folder, clean);
+  else { folder = { id: uid(), ...clean, items: [] }; favorites.folders.push(folder); }
+  if (d.addCurrent) addCurrentTo(folder);
+  saveFavs(); push();
+});
+ipcMain.on('favs:folder-delete', (e, id) => {
+  if (!isUi(e)) return;
+  favorites.folders = favorites.folders.filter((f) => f.id !== id);
+  saveFavs(); push();
+});
+ipcMain.on('favs:toggle-current', (e, d) => {
+  if (!isUi(e) || !d) return;
+  const folder = favorites.folders.find((f) => f.id === d.folderId);
+  const p = currentPage();
+  if (!folder || !p) return;
+  const i = folder.items.findIndex((x) => x.url === p.url);
+  if (i >= 0) folder.items.splice(i, 1); else addCurrentTo(folder);
+  saveFavs(); push();
+});
+ipcMain.on('favs:remove-current', (e) => {
+  const p = currentPage();
+  if (!isUi(e) || !p) return;
+  for (const f of favorites.folders) f.items = f.items.filter((x) => x.url !== p.url);
+  saveFavs(); push();
+});
+ipcMain.on('favs:item-remove', (e, d) => {
+  if (!isUi(e) || !d) return;
+  const folder = favorites.folders.find((f) => f.id === d.folderId);
+  if (folder) { folder.items = folder.items.filter((x) => x.id !== d.itemId); saveFavs(); push(); }
+});
+ipcMain.on('favs:open', (e, d) => {
+  if (!isUi(e) || !d || !isHttp(d.url)) return;
+  navigate(d.url, !!d.newTab);
+});
+
+/* --- musik --- */
+ipcMain.on('media:cmd', (e, cmd) => {
+  if (!isUi(e) || !CTL_JS[cmd] || !media) return;
+  const t = tabs.get(media.tabId);
+  if (!t || t.view.webContents.isDestroyed()) return;
+  t.view.webContents.executeJavaScript(CTL_JS[cmd]).catch(() => {});
+  setTimeout(pollMedia, 350);
+});
+
+/* --- pin, scroll tab, reset --- */
+ipcMain.on('pin:toggle', (e) => {
+  const p = currentPage();
+  if (!isUi(e) || !p) return;
+  const key = normUrl(p.url);
+  const i = pins.findIndex((x) => normUrl(x.url) === key);
+  if (i >= 0) pins.splice(i, 1);
+  else {
+    if (pins.length >= MAX_PINS) return;
+    const t = activeTab();
+    pins.push({ id: uid(), url: p.url, title: String(p.title).slice(0, 120), favicon: (t && t.favicon) || '' });
+  }
+  savePins(); push();
+});
+ipcMain.on('pin:remove', (e, id) => {
+  if (!isUi(e)) return;
+  pins = pins.filter((x) => x.id !== id);
+  savePins(); push();
+});
+ipcMain.on('pin:open', (e, id) => {
+  const p = pins.find((x) => x.id === id);
+  if (!isUi(e) || !p) return;
+  const list = order.map((i) => tabs.get(i));
+  const t = list.find((x) => normUrl(x.url) === normUrl(p.url)) || list.find((x) => hostOfUrl(x.url) === hostOfUrl(p.url));
+  if (t) activate(t.id); else createTab(p.url);
+});
+ipcMain.on('perm:answer', (e, d) => { if (viewOf(e) === 'ui' && d && ['once', 'always', 'deny'].includes(d.answer)) answerPerm(String(d.id), d.answer); });
+ipcMain.on('perm:revoke', (e, d) => {
+  if (!isUi(e) || !d || typeof d.host !== 'string' || !grants[d.host]) return;
+  grants[d.host] = typeof d.key === 'string' ? grants[d.host].filter((k) => k !== d.key) : [];
+  if (!grants[d.host].length) delete grants[d.host];
+  savePerms(); push();
+});
+ipcMain.on('perm:revoke-all', (e) => { if (isUi(e)) { grants = {}; savePerms(); push(); } });
+ipcMain.on('gb:cfg', (e) => { e.returnValue = { unlock: !!settings.unlock }; });
+ipcMain.on('shield:clear-learned', (e) => { if (isUi(e)) { shield.clearLearned(); push(); } });
+ipcMain.on('shield:site', (e) => {
+  const t = activeTab();
+  if (!isUi(e) || !t || !isHttp(t.url)) return;
+  const h = hostOfUrl(t.url);
+  const off = settings.shieldOff.includes(h) ? settings.shieldOff.filter((x) => x !== h) : [...settings.shieldOff, h];
+  updateSettings({ shieldOff: off });
+  t.view.webContents.reload();
+});
+/* --- Pembaruan aplikasi (electron-updater, Rilis GitHub) ---
+   Hanya jalan di versi TERPASANG (installer NSIS). Mengunduh otomatis di latar belakang, lalu menanyakan restart. */
+const appUpd = { supported: false, state: 'idle', version: '', percent: 0, error: '', note: '', checkedAt: 0 };
+let autoUpdater = null;
+const restoreFlag = () => path.join(app.getPath('userData'), 'restore-after-update.flag');
+function initAppUpdater() {
+  if (!app.isPackaged) { appUpd.note = 'Aktif setelah dibuild & dipasang (installer .exe)'; return; }
+  if (process.env.PORTABLE_EXECUTABLE_DIR) { appUpd.note = 'Versi portabel tidak bisa memperbarui diri. Pakai installer (npm run dist).'; return; }
+  try { ({ autoUpdater } = require('electron-updater')); } catch { appUpd.note = 'Modul electron-updater tidak ada. Jalankan npm install lalu build ulang.'; return; }
+  appUpd.supported = true;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;     // "Nanti" = terpasang otomatis saat browser ditutup
+  autoUpdater.logger = null;
+  autoUpdater.on('checking-for-update', () => { appUpd.state = 'checking'; appUpd.error = ''; push(); });
+  autoUpdater.on('update-available', (i) => { appUpd.state = 'downloading'; appUpd.version = i.version; appUpd.percent = 0; push(); });
+  autoUpdater.on('update-not-available', () => { appUpd.state = 'latest'; appUpd.checkedAt = Date.now(); push(); });
+  autoUpdater.on('download-progress', (p) => { appUpd.state = 'downloading'; appUpd.percent = Math.round(p.percent || 0); push(); });
+  autoUpdater.on('update-downloaded', (i) => { appUpd.state = 'ready'; appUpd.version = i.version; appUpd.percent = 100; push(); askRestart(); });
+  autoUpdater.on('error', (e) => {
+    const m = String((e && e.message) || e);
+    appUpd.state = 'error';
+    appUpd.error = /404|latest\.yml|Cannot find/i.test(m) ? 'Rilis belum ada di GitHub (repo belum dibuat/privat, atau rilis masih draft)'
+      : /ENOTFOUND|ETIMEDOUT|ECONNRESET|net::|network/i.test(m) ? 'Tidak ada koneksi internet'
+      : m.split('\n')[0].slice(0, 120);
+    push();
+  });
+}
+function checkAppUpdate() {
+  if (!autoUpdater || ['checking', 'downloading', 'ready'].includes(appUpd.state)) return;
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+function installNow() {
+  if (!autoUpdater || appUpd.state !== 'ready') return;
+  try { if (!locked) { saveSession(profiles.active); fs.writeFileSync(restoreFlag(), '1'); } } catch { /* abaikan */ }
+  setImmediate(() => autoUpdater.quitAndInstall(false, true));   // jangan diam-diam; buka lagi setelah terpasang
+}
+let askingRestart = false;
+async function askRestart() {
+  if (askingRestart || !win || win.isDestroyed()) return;
+  askingRestart = true;
+  try {
+    const r = await dialog.showMessageBox(win, {
+      type: 'info', title: 'Pembaruan siap', buttons: ['Restart sekarang', 'Nanti'], defaultId: 0, cancelId: 1, noLink: true,
+      message: 'Tic ' + appUpd.version + ' sudah diunduh.',
+      detail: 'Restart untuk memasang. Tab yang terbuka akan dibuka lagi. Bila memilih "Nanti", pembaruan terpasang otomatis saat browser ditutup.',
+    });
+    if (r.response === 0) installNow();
+  } catch { /* abaikan */ }
+  askingRestart = false;
+}
+ipcMain.on('appupdate:check', (e) => { if (isUi(e)) checkAppUpdate(); });
+ipcMain.on('appupdate:install', (e) => { if (isUi(e)) installNow(); });
+
+ipcMain.on('sleep:site', (e) => {
+  const t = activeTab();
+  if (!isUi(e) || !t || !isHttp(t.url)) return;
+  const h = hostOfUrl(t.url);
+  updateSettings({ noSleep: settings.noSleep.includes(h) ? settings.noSleep.filter((x) => x !== h) : [...settings.noSleep, h] });
+});
+// Hapus data (cookie, localStorage, IndexedDB, cache, service worker) HANYA untuk situs di tab aktif lalu muat ulang.
+// Berguna bila data situs rusak (mis. browser ditutup saat Photopea masih memuat font -> halaman error/blank).
+ipcMain.on('site:clear', async (e) => {
+  const t = activeTab();
+  if (!isUi(e) || !t || !t.view || !isHttp(t.url)) return;
+  const wc = t.view.webContents;
+  try {
+    const origin = new URL(t.url).origin;
+    await wc.session.clearStorageData({ origin });
+    await wc.session.clearCache();
+  } catch { /* abaikan */ }
+  if (!wc.isDestroyed()) wc.loadURL(t.url).catch(() => {});
+});
+ipcMain.on('tab:step', (e, d) => { if (isUi(e) && (d === 1 || d === -1)) switchBy(d); });
+ipcMain.on('settings:reset', (e) => {
+  if (!isUi(e)) return;
+  settings = { ...DEFAULTS };
+  saveSettings(); applySettings();
+});
+
+/* --- profil --- */
+const uiOnly = (e) => viewOf(e) === 'ui';
+function sendProfiles() { if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('profiles:data', profiles.publicList()); }
+const reply = (r) => { if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('profile:result', r); };
+const setupped = new Set();
+const cleanUA = () => app.userAgentFallback.replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName()}/\\S+`), '');
+const acceptLang = () => (settings.lang === 'en-US' ? 'en-US,en;q=0.9' : 'id-ID,id;q=0.9,en-US;q=0.6,en;q=0.5');
+function applyLang() { for (const part of setupped) { try { session.fromPartition(part).setUserAgent(cleanUA(), acceptLang()); } catch { /* abaikan */ } } }
+function setupSession(part) {
+  if (setupped.has(part)) return;
+  setupped.add(part);
+  const ses = session.fromPartition(part);
+  ses.setUserAgent(cleanUA(), acceptLang());
+  const mediaPreload = path.join(__dirname, 'preload-media.js');
+  if (typeof ses.registerPreloadScript === 'function') ses.registerPreloadScript({ type: 'frame', filePath: mediaPreload });
+  else ses.setPreloads([mediaPreload]);
+  const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => {
+    if (allowed.has(permission)) return cb(true);
+    if (permission === 'notifications' && settings.notifMute) return cb(false);
+    const keys = permKeys(permission, details);
+    const rurl = (details && details.requestingUrl) || (wc && wc.getURL()) || '';
+    const secure = /^https:\/\//i.test(rurl) || /^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(rurl);
+    if (!keys.length || !settings.askPerms || !secure) return cb(false);
+    const host = hostOfUrl(rurl);
+    if (keys.every((k) => granted(host, k))) return cb(true);
+    permQ.push({ id: uid(), host, keys, cb, wc });
+    nextPerm();
+  });
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => {   // pengecekan diam-diam
+    if (allowed.has(permission)) return true;
+    if (!settings.askPerms || (permission === 'notifications' && settings.notifMute)) return false;
+    // Electron tak punya status "prompt": false = "denied". Situs (Photopea, Figma) yang menjalankan permissions.query('local-fonts')
+    // lalu menyerah bila hasilnya denied, sehingga dialog tanya tak pernah muncul. Jadi di sini dilaporkan bukan-denied;
+    // izin sebenarnya tetap ditanyakan lewat setPermissionRequestHandler saat queryLocalFonts() dipanggil.
+    // Tapi hanya bila pengguna baru saja mengklik di tab itu (atau situs sudah "Selalu izinkan"): tanpa klik (mis. Photopea saat baru dibuka)
+    // tetap dijawab ditolak, supaya situs tidak otomatis menyedot ribuan font + memunculkan dialog sementara halamannya menunggu (tampak blank).
+    if (permission === 'local-fonts') {
+      if (!/^https:\/\//i.test(origin || '')) return false;
+      if (granted(hostOfUrl(origin), 'local-fonts')) return true;
+      const t = [...tabs.values()].find((x) => x.view && !x.view.webContents.isDestroyed() && x.view.webContents === _wc);
+      return !!t && Date.now() - t.gesture < 8000;
+    }
+    const keys = permKeys(permission, details), host = hostOfUrl(origin || '');
+    return keys.length > 0 && (permission === 'media' ? keys.some((k) => granted(host, k)) : keys.every((k) => granted(host, k)));
+  });
+  ses.setDevicePermissionHandler(() => false);                                    // USB/serial/HID/Bluetooth ditolak
+  dl.attach(ses);
+  shield.install(ses, { enabled: (u) => shieldOn(u), onBlock: (u) => noteBlock('permintaan', u), upgrades, httpOk });
+}
+// Tab dipulihkan HANYA saat berpindah profil: tab profil yang ditinggalkan disimpan, lalu dibuka lagi saat kembali ke profil itu.
+const sessFile = (id) => profiles.file_(id, 'session.json');
+function saveSession(id) {
+  const list = order.map((i) => tabs.get(i)).filter((t) => t && isHttp(t.url));
+  const cur = tabs.get(activeId);
+  const active = Math.max(0, list.findIndex((t) => cur && t.id === cur.id));
+  try { writeJsonP(sessFile(id), { urls: list.map((t) => ({ url: t.url })), active }); } catch { /* abaikan */ }
+}
+function readSession(id) {
+  try {
+    const d = readJsonP(sessFile(id));
+    const urls = (Array.isArray(d.urls) ? d.urls : []).map((u) => u && u.url).filter((u) => typeof u === 'string' && isHttp(u)).slice(0, 25);
+    return { urls, active: Number.isInteger(d.active) ? d.active : 0 };
+  } catch { return { urls: [], active: 0 }; }
+}
+function enterProfile(id, { restore = false } = {}) {
+  for (const t of tabs.values()) {
+    if (!t.view) continue;
+    dropPerms(t.view.webContents);
+    try { win.contentView.removeChildView(t.view); } catch { /* abaikan */ }
+    if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
+  }
+  tabs.clear(); order = []; activeId = null; media = null; lastAudible.clear();
+  if (fsTab !== null) { fsTab = null; win.setFullScreen(false); }
+  profiles.setActive(id);
+  setupSession(profiles.partition(id));
+  loadFavs(); loadPins(); loadPerms();
+  locked = false; favsMode = 'closed'; uiH = TOP_H;
+  const ses = restore ? readSession(id) : { urls: [], active: 0 };
+  if (ses.urls.length) {
+    ses.urls.forEach((u) => createTab(u, { background: true }));
+    activate(order[Math.min(ses.active, order.length - 1)]);
+  } else createTab(settings.newTabUrl);
+  layout(); push(); sendProfiles(); repaint();
+}
+ipcMain.on('profile:switch', (e, d) => {
+  if (!uiOnly(e) || !d || typeof d.id !== 'string') return;
+  const p = profiles.get(d.id);
+  if (!p) return reply({ op: 'switch', ok: false, id: d.id, error: 'Profil tidak ditemukan' });
+  if (d.id === profiles.active && !locked) return reply({ op: 'switch', ok: true, id: d.id });
+  const v = profiles.verify(d.id, d.password);
+  if (!v.ok) return reply({ op: 'switch', ok: false, id: d.id, error: v.error });
+  const switching = d.id !== profiles.active;
+  if (switching && !locked) saveSession(profiles.active);
+  profKey = p.pass ? profiles.keyFor(d.id, d.password) : null;
+  if (profKey) reencryptProfile(d.id, profKey, profKey);   // migrasi: profil lama yang masih teks biasa dienkripsi saat dibuka
+  enterProfile(d.id, { restore: switching });
+  reply({ op: 'switch', ok: true, id: d.id });
+});
+ipcMain.on('profile:create', (e, d) => {
+  if (!uiOnly(e) || !d || typeof d !== 'object') return;
+  const r = profiles.create(d);
+  if (r.ok) sendProfiles();
+  reply({ op: 'create', ...r });
+});
+ipcMain.on('profile:update', (e, d) => {
+  if (!uiOnly(e) || !d || typeof d.id !== 'string') return;
+  const p0 = profiles.get(d.id);
+  const oldKey = p0 && p0.pass ? profiles.keyFor(d.id, d.password || '') : null;   // dipakai hanya bila update berhasil (password lama terverifikasi di profiles.update)
+  const r = profiles.update(d);
+  if (r.ok) {
+    const p1 = profiles.get(d.id);
+    const newKey = !p1.pass ? null : d.newPassword ? profiles.keyFor(d.id, d.newPassword) : oldKey;
+    reencryptProfile(d.id, oldKey, newKey);
+    if (d.id === profiles.active) profKey = newKey;
+    sendProfiles(); push();
+  }
+  reply({ op: 'update', id: d.id, ...r });
+});
+ipcMain.on('profile:delete', (e, d) => {
+  if (!uiOnly(e) || !d || typeof d.id !== 'string') return;
+  const part = profiles.partition(d.id);
+  const r = profiles.remove(d);
+  if (r.ok) { try { session.fromPartition(part).clearStorageData(); } catch { /* abaikan */ } sendProfiles(); }
+  reply({ op: 'delete', id: d.id, ...r });
+});
+ipcMain.on('profile:pick-avatar', async (e) => {
+  if (!uiOnly(e)) return;
+  const r = await profiles.pickAvatar(win);
+  if (r.ok) ui.webContents.send('profile:avatar', r.dataUrl);
+  else if (!r.canceled) reply({ op: 'avatar', ok: false, error: r.error });
+  else reply({ op: 'avatar', ok: false, canceled: true });
+});
+
+/* --- unduhan --- */
+const dl = new Downloads({
+  onChange: () => push(), onNew: () => peekRail(),
+  confirmRisky: (name, url) => {
+    if (!settings.shield) return Promise.resolve(true);
+    return dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Batal', 'Tetap unduh'], defaultId: 0, cancelId: 0, noLink: true,
+      title: 'File program berisiko', message: `"${name}" adalah file program.`,
+      detail: `Dari: ${hostOfUrl(url) || url}\n\nFile seperti ini bisa berisi virus. Unduh hanya jika kamu percaya situsnya, dan pindai dulu dengan antivirus sebelum membukanya.`,
+    }).then((r) => r.response === 1).catch(() => false);
+  },
+});
+for (const [ch, fn] of [['dl:pause', 'pause'], ['dl:resume', 'resume'], ['dl:cancel', 'cancel'], ['dl:remove', 'remove'], ['dl:reveal', 'reveal']]) {
+  ipcMain.on(ch, (e, id) => { if (isUi(e) && typeof id === 'string') dl[fn](id); });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Start                                                              */
+/* ------------------------------------------------------------------ */
+// Mode portabel: bila ada berkas "portable.txt" di sebelah .exe, semua data disimpan di folder "data" di sebelahnya (mudah dipindah).
+try {
+  const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+  if (app.isPackaged && fs.existsSync(path.join(base, 'portable.txt'))) app.setPath('userData', path.join(base, 'data'));
+} catch { /* abaikan */ }
+try { const l = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8')).lang; app.commandLine.appendSwitch('lang', l === 'en-US' ? 'en-US' : 'id'); } catch { app.commandLine.appendSwitch('lang', 'id'); }
+// Hemat RAM/jaringan latar: fitur Chromium yang tidak dipakai browser ini dimatikan
+app.commandLine.appendSwitch('disable-features', 'MediaRouter,DialMediaRouteProvider,GlobalMediaControls,WebBluetooth,CalculateNativeWinOcclusion,Translate,OptimizationHints,AutofillServerCommunication,InterestFeedContentSuggestions,PrivacySandboxSettings4,BackForwardCache');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-domain-reliability');
+app.commandLine.appendSwitch('no-pings');
+app.commandLine.appendSwitch('disable-breakpad');
+app.commandLine.appendSwitch('disable-sync');
+// mencegah jendela/view "blank" setelah minimize, ditutupi jendela lain, atau saat baru dibuka
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-networking');
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+  app.whenReady().then(() => {
+    loadSettings();
+    setInterval(sweepSleep, 60000);
+    initAppUpdater();
+    setTimeout(() => { if (settings.autoUpdate) checkAppUpdate(); }, 8000);
+    setInterval(() => { if (settings.autoUpdate) checkAppUpdate(); }, 12 * 3600 * 1000);
+    profiles.load();
+    loadFavs();
+    loadPins();
+    loadPerms();
+    dl.load();
+    locked = !!profiles.get(profiles.active).pass;
+
+    if (process.platform === 'darwin') {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    } else {
+      Menu.setApplicationMenu(null);
+    }
+
+    applyDns();
+    setupSession(profiles.partition(profiles.active));
+
+    createWindow();
+  });
+
+  app.on('window-all-closed', () => app.quit());
+}

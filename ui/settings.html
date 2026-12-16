@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Pengaturan</title>
+<style>
+:root{--accent:#422f3e;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f6eef4;
+  background:radial-gradient(60% 50% at 15% 10%,rgba(140,80,125,.5),transparent 70%),
+             radial-gradient(50% 45% at 90% 25%,rgba(66,47,62,.9),transparent 70%),
+             linear-gradient(160deg,#1a1018,#2a1a27 60%,#120c11);
+  background-attachment:fixed;padding:44px 20px 80px}
+main{max-width:640px;margin:0 auto}
+h1{font-size:26px;font-weight:600;margin-bottom:4px}
+.sub{color:rgba(246,238,244,.6);margin-bottom:26px}
+.card{
+  background:rgba(66,47,62,.45);border-radius:14px;padding:18px 20px;margin-bottom:12px;
+}
+.card h2{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:rgba(246,238,244,.6);font-weight:600;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.row:last-child{margin-bottom:0}
+.row label{flex:1;min-width:0}
+.row small{display:block;color:rgba(246,238,244,.55);font-size:12px}
+.in,select{background:rgba(0,0,0,.28);border:none;border-radius:9px;color:inherit;font:inherit;padding:9px 12px;outline:none;min-width:0}
+.in:focus,select:focus{background:rgba(0,0,0,.4)}
+select option{background:#2a1a27}
+.btn{background:rgba(255,255,255,.1);border:none;border-radius:9px;color:inherit;font:inherit;padding:9px 14px;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.2)}
+.btn.primary{background:var(--accent)}
+input[type=range]{width:190px;accent-color:#c98bb8}
+.val{width:42px;text-align:right;color:rgba(246,238,244,.7);font-variant-numeric:tabular-nums}
+input[type=checkbox]{width:20px;height:20px;accent-color:#c98bb8}
+input[type=color]{width:44px;height:34px;border:none;background:none;padding:0}
+.stack{display:flex;gap:8px;flex:1}
+.stack .in{flex:1}
+.note{color:rgba(246,238,244,.5);font-size:12px;margin-top:10px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;padding:9px 18px;border-radius:999px;
+  background:rgba(66,47,62,.95);border:1px solid rgba(255,255,255,.25);transition:.25s;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pengaturan</h1>
+  <p class="sub">Perubahan langsung diterapkan dan tersimpan otomatis.</p>
+
+  <section class="card">
+    <h2>Umum</h2>
+    <div class="row">
+      <label>Halaman tab baru<small>Situs yang dibuka saat menekan tombol +</small></label>
+    </div>
+    <div class="row">
+      <div class="stack">
+        <input class="in" id="newTabUrl" placeholder="https://www.google.com" spellcheck="false">
+        <button class="btn primary" id="saveUrl">Simpan</button>
+      </div>
+    </div>
+    <div class="row">
+      <label>Mesin pencari<small>Dipakai saat kamu mengetik kata kunci di kolom alamat</small></label>
+      <select id="searchEngine">
+        <option value="google">Google</option>
+        <option value="bing">Bing</option>
+        <option value="ddg">DuckDuckGo</option>
+        <option value="brave">Brave</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Tampilan kaca</h2>
+    <div class="row">
+      <label>Transparansi jendela<small>Seluruh jendela jadi tembus pandang (termasuk halaman)</small></label>
+      <input type="range" id="windowOpacity" min="40" max="100" step="1"><span class="val" id="vOpacity"></span>
+    </div>
+    <div class="row">
+      <label>Kepekatan bar atas<small>Makin kecil makin bening</small></label>
+      <input type="range" id="tint" min="0" max="100" step="1"><span class="val" id="vTint"></span>
+    </div>
+    <div class="row">
+      <label>Efek latar<small>Blur dari desktop di belakang bar atas</small></label>
+      <select id="material">
+        <option value="acrylic">Acrylic (blur)</option>
+        <option value="mica">Mica</option>
+        <option value="tabbed">Mica Tabbed</option>
+        <option value="none">Tanpa efek</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Warna aksen</label>
+      <input type="color" id="accent"><button class="btn" id="accentReset">#422f3e</button>
+    </div>
+    <p class="note" id="matNote"></p>
+  </section>
+
+  <section class="card">
+    <h2>Tab samping</h2>
+    <div class="row">
+      <label>Sembunyikan otomatis<small>Muncul saat kursor ke tepi kiri jendela</small></label>
+      <input type="checkbox" id="autoHideDock">
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Pintasan</h2>
+    <p class="note" style="margin-top:0;line-height:1.8">
+      Ctrl+T tab baru · Ctrl+W tutup tab · Ctrl+L / F6 fokus alamat · Ctrl+R / F5 muat ulang · Alt+← kembali · Alt+→ maju ·
+      Ctrl+Tab ganti tab · Ctrl+1…9 lompat ke tab · Ctrl+, pengaturan · F12 DevTools<br>
+      Klik tengah atau klik kanan pada ikon tab untuk menutupnya.
+    </p>
+  </section>
+</main>
+<div class="toast" id="toast">Tersimpan</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let timer, toastTimer;
+
+function flash() {
+  $('#toast').classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').classList.remove('on'), 900);
+}
+function save(patch, quiet) {
+  clearTimeout(timer);
+  timer = setTimeout(async () => { const s = await api.set(patch); if (s) { fill(s, true); if (!quiet) flash(); } }, 60);
+}
+function fill(s, keepFocus) {
+  if (!keepFocus || document.activeElement !== $('#newTabUrl')) $('#newTabUrl').value = s.newTabUrl;
+  $('#searchEngine').value = s.searchEngine;
+  $('#windowOpacity').value = Math.round(s.windowOpacity * 100);
+  $('#vOpacity').textContent = Math.round(s.windowOpacity * 100) + '%';
+  $('#tint').value = s.tint;
+  $('#vTint').textContent = s.tint + '%';
+  $('#material').value = s.material;
+  $('#accent').value = s.accent;
+  document.documentElement.style.setProperty('--accent', s.accent);
+  $('#autoHideDock').checked = s.autoHideDock;
+}
+
+$('#saveUrl').onclick = () => save({ newTabUrl: $('#newTabUrl').value });
+$('#newTabUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') save({ newTabUrl: e.target.value }); });
+$('#searchEngine').onchange = (e) => save({ searchEngine: e.target.value });
+$('#windowOpacity').oninput = (e) => { $('#vOpacity').textContent = e.target.value + '%'; save({ windowOpacity: e.target.value / 100 }, true); };
+$('#tint').oninput = (e) => { $('#vTint').textContent = e.target.value + '%'; save({ tint: Number(e.target.value) }, true); };
+$('#material').onchange = (e) => save({ material: e.target.value });
+$('#accent').oninput = (e) => save({ accent: e.target.value }, true);
+$('#accentReset').onclick = () => save({ accent: '#422f3e' });
+$('#autoHideDock').onchange = (e) => save({ autoHideDock: e.target.checked });
+
+$('#matNote').textContent = api.platform === 'win32'
+  ? 'Acrylic/Mica butuh Windows 11. Di Windows 10 efek latar tidak muncul, tapi transparansi jendela tetap bekerja.'
+  : api.platform === 'darwin'
+    ? 'Di macOS efek latar memakai vibrancy bawaan sistem.'
+    : 'Efek blur latar hanya tersedia di Windows 11 dan macOS.';
+
+api.get().then((s) => s && fill(s));
+</script>
+</body>
+</html>
