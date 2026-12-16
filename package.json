@@ -9,8 +9,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis",
-    "dist:portable": "electron-builder --win portable",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:portable": "electron-builder --win portable --publish never",
     "release": "electron-builder --win nsis --publish always"
   },
   "devDependencies": {
@@ -60,7 +60,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "GANTI_DENGAN_USERNAME_GITHUB",
+        "owner": "galstd",
         "repo": "tic",
         "releaseType": "release"
       }
