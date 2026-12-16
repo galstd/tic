@@ -60,7 +60,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "galstd",
+        "owner": "GANTI_DENGAN_USERNAME_GITHUB",
         "repo": "tic",
         "releaseType": "release"
       }
