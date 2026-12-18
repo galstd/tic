@@ -8,11 +8,12 @@
 <style>
 #stage{position:absolute;inset:0}
 /* kolom kiri: menyambung dari bar atas */
-#pill{position:absolute;left:0;top:0;width:32px;padding:3px;border-radius:0 0 12px 0;
+#pill{position:absolute;left:0;top:0;width:32px;padding:3px;border-radius:0 12px 12px 0;
   background:rgba(var(--accent-rgb),.93);box-shadow:2px 2px 8px rgba(0,0,0,.35);
   transform:translateX(-115%);opacity:0;pointer-events:none;
   transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .3s}
 #pill.pill-on{transform:none;opacity:1;pointer-events:auto}
+.panel-view #pill{top:112px}   /* sama dengan RAIL_TOP di main.js */
 .item{position:relative;flex:none;width:26px;height:26px;margin:0;border-radius:8px;display:grid;place-items:center;
   transform-origin:0 50%;transform:scale(var(--s,1));
   transition:transform .14s ease-out,height .22s ease,margin .22s ease,opacity .2s ease,background .15s}
@@ -46,6 +47,7 @@
 #panel::-webkit-scrollbar,#dlPanel::-webkit-scrollbar{display:none}
 #panel.shown,#dlPanel.shown{opacity:1;transform:none}
 #dlPanel{top:29px;padding:12px}
+.dr.done{cursor:grab}.dr.done:hover{background:rgba(255,255,255,.1)}
 .dr{padding:8px;border-radius:9px;background:rgba(0,0,0,.2);margin-top:6px}
 .dn{display:flex;align-items:center;gap:4px}
 .dn .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
@@ -108,9 +110,9 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
   <div id="tip"></div>
 
   <div id="dlPanel" class="panel">
-    <h2 style="font-size:14px;font-weight:600">Unduhan</h2>
+    <div class="row"><h2 class="grow" style="font-size:14px;font-weight:600">Unduhan</h2><button class="ib2" id="dlClose" title="Tutup"></button></div>
     <div id="dlList"></div>
-    <div class="note" id="dlNote">Menampilkan 5 unduhan terakhir. Yang lebih lama hilang dari daftar, tetapi file yang sudah tersimpan tetap ada di folder Unduhan.</div>
+    <div class="note" id="dlNote">Klik file selesai untuk membukanya, atau seret ke halaman unggah. Menampilkan 5 unduhan terakhir. Yang lebih lama hilang dari daftar, tetapi file yang sudah tersimpan tetap ada di folder Unduhan.</div>
   </div>
   <div id="panel" class="panel">
     <div class="stabs" id="setTabs">
@@ -232,8 +234,14 @@ function reportSize() {
   let w = pillMounted ? 32 : 0, h = pillMounted ? GEAR_ROW + (tabsMounted ? inner.scrollHeight : 0) : 0;
   if (tipWanted && !panelOpen && pillMounted) w = 32 + 6 + tip.offsetWidth + 8;
   if (panelOpen && curPanel) { w = Math.max(w, 38 + curPanel.offsetWidth + 6); h = Math.max(h, curPanel.offsetTop + curPanel.scrollHeight + 4); }
-  const size = (w || h) ? { w: Math.ceil(w + 10), h: Math.ceil(h + 10) } : { w: 0, h: 0 };
-  const key = size.w + 'x' + size.h;
+  const panelView = panelOpen || !!(curPanel && curPanel.style.display === 'block');
+  if (panelView) {
+    h = pillMounted ? GEAR_ROW + (tabsMounted ? inner.scrollHeight : 0) + 112 : 0;
+    if (curPanel) h = Math.max(h, curPanel.offsetTop + curPanel.scrollHeight + 4);
+  }
+  stage.classList.toggle('panel-view', panelView);
+  const size = (w || h) ? { w: Math.ceil(w + 10), h: Math.ceil(h + 10), panel: panelView } : { w: 0, h: 0, panel: false };
+  const key = size.w + 'x' + size.h + size.panel;
   if (key !== lastSize) { lastSize = key; host.send('view:size', size); }
 }
 new ResizeObserver(reportSize).observe(inner);
@@ -371,15 +379,17 @@ pill.addEventListener('wheel', (e) => {
 
 /* ---------- panel pengaturan ---------- */
 const btnOf = (el) => (el === panel ? $('#gear') : $('#dlBtn'));
-function openPanel(el = panel) {
+let autoOpened = false;
+function openPanel(el = panel, auto = false) {
   if (panelOpen && curPanel === el) return;
+  autoOpened = auto;
   if (panelOpen && curPanel) { curPanel.classList.remove('shown'); curPanel.style.display = 'none'; btnOf(curPanel).classList.remove('sel'); }
   hideTip(true);
   panelOpen = true; curPanel = el;
   el.style.display = 'block';
   btnOf(el).classList.add('sel');
   if (el === dlPanel) renderDl();
-  host.send('view:focus');
+  if (!auto) host.send('view:focus');   // buka otomatis tidak merebut ketikan dari halaman
   sync();
   afterResize(() => { if (panelOpen && curPanel === el) el.classList.add('shown'); });
 }
@@ -398,6 +408,11 @@ $('#dlBtn').addEventListener('click', () => toggleP(dlPanel));
 $('#dlBtn').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'Unduhan'));
 $('#dlBtn').addEventListener('mouseleave', () => hideTip());
 host.on('panel:toggle', () => toggleP(panel));
+host.on('dl:show', () => { if (!panelOpen) openPanel(dlPanel, true); else renderDl(); });
+host.on('panel:autoclose', () => { if (autoOpened) closePanel(); });
+dlPanel.addEventListener('mousedown', () => { autoOpened = false; host.send('view:focus'); });
+$('#dlClose').innerHTML = UI.icon('close');
+$('#dlClose').onclick = closePanel;
 window.addEventListener('blur', closePanel);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
 
@@ -537,6 +552,8 @@ function dlRow(d) {
   el.querySelector('.b-tg').onclick = () => host.send(el._d.state === 'paused' ? 'dl:resume' : 'dl:pause', d.id);
   el.querySelector('.b-rv').onclick = () => host.send('dl:reveal', d.id);
   el.querySelector('.b-x').onclick = () => host.send(el._d.state === 'progress' || el._d.state === 'paused' ? 'dl:cancel' : 'dl:remove', d.id);
+  el.addEventListener('click', (e) => { if (el._d.state === 'done' && !e.target.closest('button')) host.send('dl:open', d.id); });
+  el.addEventListener('dragstart', (e) => { e.preventDefault(); if (el._d.state === 'done') host.send('dl:drag', d.id); });
   return el;
 }
 function renderDl() {
@@ -551,6 +568,7 @@ function renderDl() {
     let el = dlRows.get(d.id);
     if (!el) { el = dlRow(d); dlRows.set(d.id, el); }
     el._d = d;
+    el.draggable = d.state === 'done';
     const live = d.state === 'progress' || d.state === 'paused';
     const pct = d.total ? Math.min(100, Math.floor(d.received / d.total * 100)) : (d.state === 'done' ? 100 : 0);
     el.className = 'dr' + (d.state === 'done' ? ' done' : (d.state === 'failed' || d.state === 'cancelled') ? ' bad' : '');

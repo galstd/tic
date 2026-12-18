@@ -41,15 +41,39 @@ try {
   }
 } catch (e) { /* abaikan */ }
 
+// Setelah klik di dalam kotak kode (<pre>), Ctrl+A menyeleksi seluruh isi kotak itu saja.
+try {
+  let block = null;
+  window.addEventListener('mousedown', (e) => {
+    const t = e.composedPath()[0];
+    const el = t && t.nodeType === 1 ? t : t && t.parentElement;
+    block = el && !el.isContentEditable && !el.closest('.monaco-editor,.CodeMirror,.cm-editor,.ace_editor,input,textarea') ? el.closest('pre') : null;
+  }, true);
+  window.addEventListener('keydown', (e) => {
+    if (!e.isTrusted || !block || !block.isConnected || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key || '').toLowerCase() !== 'a') return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !block.contains(a)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    window.getSelection().selectAllChildren(block);
+  }, true);
+} catch (e) { /* abaikan */ }
+
 // Buka kunci salin teks / klik kanan / pintasan yang dimatikan situs (hanya bila diaktifkan di Pengaturan > Keamanan)
 try {
   const cfg = ipcRenderer.sendSync('gb:cfg');
   if (cfg && cfg.unlock) {
-    const stop = (e) => { if (e.isTrusted) e.stopImmediatePropagation(); };
+    // Kolom teks dan editor kode (Monaco, CodeMirror, Ace) mengurus Ctrl+A / salin sendiri: jangan dicegat.
+    const EDITOR = 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],.monaco-editor,.CodeMirror,.cm-editor,.ace_editor';
+    const inEditor = (e) => {
+      const t = e.composedPath()[0];
+      const el = t && t.nodeType === 1 ? t : t && t.parentElement;
+      return document.designMode === 'on' || !!(el && (el.isContentEditable || el.closest(EDITOR)));
+    };
+    const stop = (e) => { if (e.isTrusted && !inEditor(e)) e.stopImmediatePropagation(); };
     for (const ev of ['contextmenu', 'selectstart', 'copy', 'cut']) window.addEventListener(ev, stop, true);
     window.addEventListener('keydown', (e) => {
       const k = (e.key || '').toLowerCase();
-      if (e.isTrusted && ((e.ctrlKey || e.metaKey) && ['c', 'a', 'x', 'u', 's', 'p'].includes(k) || e.key === 'F12')) e.stopImmediatePropagation();
+      if (e.isTrusted && !inEditor(e) && ((e.ctrlKey || e.metaKey) && ['c', 'a', 'x', 'u', 's', 'p'].includes(k) || e.key === 'F12')) e.stopImmediatePropagation();
     }, true);
   }
 } catch (e) { /* abaikan */ }

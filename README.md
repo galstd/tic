@@ -81,6 +81,12 @@ Portable builds do not update themselves.
 
 ## Changelog
 
+**v1.0.5**
+- Tab samping tidak lagi menutupi tombol Back milik situs: muncul hanya bila kursor mentok di tepi kiri sebentar, dan tidak di bagian atas halaman.
+- Nama favorit bisa diubah (ikon pensil).
+- Panel Unduhan terbuka otomatis saat ada unduhan baru; file selesai bisa dibuka dengan klik dan diseret ke halaman unggah.
+- Ctrl+A / salin di editor kode (Google Apps Script, Monaco, CodeMirror, Ace) kini menyeleksi seluruh isi editor.
+
 **v1.0.3**
 - Local fonts now work on sites like Photopea and Figma, with a permission prompt.
 - One update path for everything, including Chromium. Updates download in the background and ask for a restart; open tabs are restored.

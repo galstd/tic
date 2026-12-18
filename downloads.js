@@ -29,7 +29,8 @@ function uniquePath(dir, name) {
 }
 
 class Downloads {
-  constructor({ onChange, onNew, confirmRisky }) {
+  constructor({ onChange, onNew, onDone, confirmRisky }) {
+    this.onDone = onDone || (() => {});
     this.confirmRisky = confirmRisky || null;
     this.entries = [];
     this.rt = new Map();
@@ -89,7 +90,7 @@ class Downloads {
     const rt = { item, ses, lastT: Date.now(), lastR: 0, token: 0, parts: null, fh: null, ctrls: [], switching: false, referrer: '' };
     try { if (wc && !wc.isDestroyed()) rt.referrer = wc.getURL(); } catch { /* abaikan */ }
     this.entries.push(en); this.rt.set(en.id, rt); this._prune(); this.save();
-    this.onNew(); this.changed(true);
+    this.onNew(true); this.changed(true);
 
     item.on('updated', (_e, st) => {
       if (rt.switching) return;
@@ -100,7 +101,7 @@ class Downloads {
     item.once('done', (_e, st) => {
       if (rt.switching) return;
       en.state = st === 'completed' ? 'done' : st === 'cancelled' ? 'cancelled' : 'failed';
-      if (en.state === 'done') en.received = en.total || en.received;
+      if (en.state === 'done') { en.received = en.total || en.received; this.onDone(en.path); }
       en.speed = 0; this.save(); this.changed(true);
     });
     if (this.confirmRisky && RISKY.test(en.name)) {
@@ -183,6 +184,7 @@ class Downloads {
       if (rt.parts.some((p) => p.pos <= p.end)) throw new Error('tidak lengkap');
       await rt.fh.close(); rt.fh = null;
       await fs.promises.rename(rt.tmp, en.path);
+      this.onDone(en.path);
       en.state = 'done'; en.received = en.total; en.speed = 0; this.save(); this.changed(true);
     }).catch(() => { if (rt.token === token) this._fail(en, rt); });
   }
@@ -200,7 +202,7 @@ class Downloads {
     let size = 0;
     try { size = fs.statSync(p).size; } catch { /* abaikan */ }
     this.entries.push({ id: uid(), name: path.basename(p), path: p, url: '', total: size, received: size, speed: 0, at: Date.now(), state: 'done', seg: false });
-    this._prune(); this.save(); this.onNew(); this.changed(true);
+    this._prune(); this.save(); this.onDone(p); this.onNew(false); this.changed(true);
   }
   get(id) { const en = this.entries.find((e) => e.id === id); return en ? { en, rt: this.rt.get(id) } : null; }
   pause(id) {
@@ -228,6 +230,10 @@ class Downloads {
     this.entries = this.entries.filter((e) => e.id !== id); this.rt.delete(id);
     this.save(); this.changed(true);
   }
+  donePath(id) {
+    const x = this.get(id);
+    return x && x.en.state === 'done' && fs.existsSync(x.en.path) ? x.en.path : null;
+  }
   reveal(id) {
     const x = this.get(id); if (!x) return;
     const p = x.en.state === 'done' ? x.en.path : x.en.path + '.part';
@@ -235,4 +241,4 @@ class Downloads {
     else shell.openPath(path.dirname(x.en.path));
   }
 }
-module.exports = { Downloads, safeName, uniquePath };
+module.exports = { Downloads, safeName, uniquePath, RISKY };

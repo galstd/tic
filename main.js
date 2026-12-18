@@ -1,9 +1,10 @@
 'use strict';
-const { powerMonitor, app, BaseWindow, WebContentsView, ipcMain, Menu, session, clipboard, screen, dialog, net, shell } = require('electron');
+const { powerMonitor, app, BaseWindow, WebContentsView, ipcMain, Menu, session, clipboard, screen, dialog, net, shell, nativeImage } = require('electron');
 const shield = require('./shield');
 const vault = require('./vault');
 const { Profiles } = require('./profiles');
-const { Downloads, uniquePath } = require('./downloads');
+const { Downloads, uniquePath, RISKY } = require('./downloads');
+const { isWebApp } = require('./webapps');
 const path = require('path');
 const fs = require('fs');
 
@@ -14,7 +15,10 @@ const M = 3;                    // margin antar elemen
 const ICON = 26;                // ukuran tombol/tab
 const TOP_H = ICON + 2 * M;     // tinggi bar atas = 32
 const COL_W = ICON + 2 * M;     // lebar kolom kiri = 32
-const HOT_W = 8;                // lebar zona pemicu tab di tepi kiri
+const HOT_W = 8;                // lebar zona pemicu favorit di tepi kiri
+const RAIL_TOP = 112;           // bagian atas halaman dibiarkan bebas (tombol kembali milik situs ada di sana)
+const RAIL_EDGE = 3;            // tab samping baru muncul bila kursor benar-benar mentok di tepi kiri...
+const RAIL_DWELL = 200;         // ...dan diam di sana selama ini (ms)
 const UI_DIR = path.join(__dirname, 'ui');
 
 // DNS-over-HTTPS: DNS terenkripsi, melewati pemblokiran situs yang hanya dilakukan lewat DNS oleh ISP.
@@ -216,6 +220,7 @@ let activeId = null;
 let nextId = 1;
 let fsTab = null;
 let railSize = { w: 0, h: 0 };
+let railPanel = false;          // panel Pengaturan/Unduhan terbuka: view rail boleh setinggi halaman
 let favsSize = { w: 0, h: 0 };
 let favsMode = 'closed';        // closed | menu | add
 let favsAnchorX = 100;
@@ -354,10 +359,11 @@ function layout() {
   ui.setBounds({ x: 0, y: 0, width: w, height: locked ? h : Math.min(h, Math.max(TOP_H, uiH)) });
 
   const reserve = settings.favMode !== 'hidden' ? COL_W + 4 : 0;
+  const off = railPanel ? 0 : Math.min(RAIL_TOP, Math.max(0, avail - 160));
   rail.setBounds({
-    x: 0, y: TOP_H,
+    x: 0, y: TOP_H + off,
     width: Math.min(w, Math.max(1, railSize.w)),
-    height: Math.min(Math.max(1, avail - reserve), Math.max(1, railSize.h)),
+    height: Math.min(Math.max(1, avail - off - reserve), Math.max(1, railSize.h)),
   });
 
   const fw = Math.min(w, Math.max(1, favsSize.w));
@@ -460,7 +466,8 @@ function wireTab(tab) {
   // klik asli (kiri / Enter) di frame utama, dilaporkan preload-media.js; klik kanan & klik di iframe tidak dihitung
   wc.ipc.on('gb:click', (e, d) => {
     if (!d || e.senderFrame !== wc.mainFrame) return;
-    stamp(); tab.click = { t: Date.now(), interactive: !!d.interactive, href: typeof d.href === 'string' ? d.href : '' };
+    stamp(); if (rail && !rail.webContents.isDestroyed()) rail.webContents.send('panel:autoclose');
+    tab.click = { t: Date.now(), interactive: !!d.interactive, href: typeof d.href === 'string' ? d.href : '' };
   });
   // klik notifikasi -> situs memanggil window.focus(): buka tab-nya (hanya situs ber-izin notifikasi, maks 1x/10 dtk)
   let lastFocus = 0;
@@ -538,7 +545,10 @@ function wireTab(tab) {
   });
   wc.on('dom-ready', () => {
     if (shieldOn(wc.getURL()) && !shield.SKIP_TOP.test(hostOfUrl(wc.getURL()))) wc.insertCSS(shield.COSMETIC).catch(() => {});
-    if (settings.unlock && isHttp(wc.getURL())) wc.insertCSS('html,body,body *:not(input):not(textarea){-webkit-user-select:text!important;user-select:text!important}').catch(() => {});
+    if (settings.unlock && isHttp(wc.getURL()) && !isWebApp(hostOfUrl(wc.getURL()))) {
+      const keep = ':not(input):not(textarea):not(.monaco-editor *):not(.CodeMirror *):not(.cm-editor *):not(.ace_editor *)';
+      wc.insertCSS(`html,body,body *${keep}{-webkit-user-select:text!important;user-select:text!important}`).catch(() => {});
+    }
   });
 
   wc.on('enter-html-full-screen', () => { if (tab.id === activeId) { fsTab = tab.id; win.setFullScreen(true); layout(); } });
@@ -715,7 +725,7 @@ function applySettings() {
 /*  Zona pemicu tab di tepi kiri (dibaca dari posisi kursor)           */
 /* ------------------------------------------------------------------ */
 const FAV_ZONE = 110;            // tinggi zona pemicu favorit di tepi kiri bawah
-let hotRail = false, hotFavs = false;
+let hotRail = false, hotFavs = false, edgeSince = 0;
 function pollHot() {
   let r = false, f = false;
   if (win && !win.isDestroyed() && fsTab === null && !locked) {
@@ -723,8 +733,13 @@ function pollHot() {
     const cb = win.getContentBounds();
     const rx = p.x - cb.x, ry = p.y - cb.y;
     if (win.isFocused() && rx >= 0 && rx <= HOT_W && ry >= TOP_H && ry <= cb.height) {
-      if (ry >= cb.height - FAV_ZONE) f = true; else r = true;
+      if (ry >= cb.height - FAV_ZONE) f = true;
+      else if (ry >= TOP_H + RAIL_TOP && (hotRail || rx <= RAIL_EDGE)) {
+        if (!edgeSince) edgeSince = Date.now();
+        r = hotRail || Date.now() - edgeSince >= RAIL_DWELL;
+      }
     }
+    if (!r && !(rx >= 0 && rx <= RAIL_EDGE)) edgeSince = 0;
     // kursor ke bar atas (area drag tidak mengirim event mouse ke halaman, jadi tooltip pin perlu info ini)
     if (uiH > TOP_H && ui && !ui.webContents.isDestroyed()) ui.webContents.send('cursor', { x: rx, y: ry });
   }
@@ -859,7 +874,7 @@ ipcMain.on('view:size', (e, s) => {
   const v = viewOf(e);
   if (!v || !s || !Number.isFinite(s.w) || !Number.isFinite(s.h)) return;
   const size = { w: Math.round(Math.min(2000, s.w)), h: Math.round(Math.min(4000, s.h)) };
-  if (v === 'rail') railSize = size; else if (v === 'favs') favsSize = size; else if (v === 'ui') uiH = Math.max(TOP_H, Math.min(560, size.h));
+  if (v === 'rail') { railSize = size; railPanel = !!s.panel; } else if (v === 'favs') favsSize = size; else if (v === 'ui') uiH = Math.max(TOP_H, Math.min(560, size.h));
   layout();
 });
 ipcMain.on('view:focus', (e) => { if (isUi(e)) e.sender.focus(); });
@@ -934,6 +949,12 @@ ipcMain.on('favs:item-remove', (e, d) => {
   const folder = favorites.folders.find((f) => f.id === d.folderId);
   if (folder) { folder.items = folder.items.filter((x) => x.id !== d.itemId); saveFavs(); push(); }
 });
+ipcMain.on('favs:item-rename', (e, d) => {
+  if (!isUi(e) || !d) return;
+  const item = favorites.folders.find((f) => f.id === d.folderId)?.items.find((x) => x.id === d.itemId);
+  const title = String(d.title || '').trim().slice(0, 200);
+  if (item && title) { item.title = title; saveFavs(); push(); }
+});
 ipcMain.on('favs:open', (e, d) => {
   if (!isUi(e) || !d || !isHttp(d.url)) return;
   navigate(d.url, !!d.newTab);
@@ -982,7 +1003,7 @@ ipcMain.on('perm:revoke', (e, d) => {
   savePerms(); push();
 });
 ipcMain.on('perm:revoke-all', (e) => { if (isUi(e)) { grants = {}; savePerms(); push(); } });
-ipcMain.on('gb:cfg', (e) => { e.returnValue = { unlock: !!settings.unlock }; });
+ipcMain.on('gb:cfg', (e) => { e.returnValue = { unlock: !!settings.unlock && !isWebApp(hostOfUrl(e.senderFrame?.url || '')) }; });
 ipcMain.on('shield:clear-learned', (e) => { if (isUi(e)) { shield.clearLearned(); push(); } });
 ipcMain.on('shield:site', (e) => {
   const t = activeTab();
@@ -1207,7 +1228,12 @@ ipcMain.on('profile:pick-avatar', async (e) => {
 
 /* --- unduhan --- */
 const dl = new Downloads({
-  onChange: () => push(), onNew: () => peekRail(),
+  onChange: () => push(),
+  onNew: (download) => {
+    if (!download) return peekRail();   // screenshot: cukup intip tab, panel tidak dibuka
+    if (rail && !rail.webContents.isDestroyed()) rail.webContents.send('dl:show');
+  },
+  onDone: (p) => cacheDragIcon(p),
   confirmRisky: (name, url) => {
     if (!settings.shield) return Promise.resolve(true);
     return dialog.showMessageBox(win, {
@@ -1220,6 +1246,29 @@ const dl = new Downloads({
 for (const [ch, fn] of [['dl:pause', 'pause'], ['dl:resume', 'resume'], ['dl:cancel', 'cancel'], ['dl:remove', 'remove'], ['dl:reveal', 'reveal']]) {
   ipcMain.on(ch, (e, id) => { if (isUi(e) && typeof id === 'string') dl[fn](id); });
 }
+// Seret file ke situs/aplikasi lain. Ikon disiapkan lebih dulu karena startDrag harus dipanggil seketika.
+const dragIcons = new Map();
+function cacheDragIcon(p) {
+  app.getFileIcon(p, { size: 'normal' }).then((img) => { if (!img.isEmpty()) dragIcons.set(p, img); }).catch(() => {});
+}
+ipcMain.on('dl:drag', (e, id) => {
+  const p = isUi(e) && typeof id === 'string' ? dl.donePath(id) : null;
+  if (!p) return;
+  const icon = dragIcons.get(p) || nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 32, height: 32 });
+  e.sender.startDrag({ file: p, icon });
+});
+ipcMain.on('dl:open', async (e, id) => {
+  const p = isUi(e) && typeof id === 'string' ? dl.donePath(id) : null;
+  if (!p) return;
+  if (RISKY.test(p)) {
+    const r = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Batal', 'Jalankan'], defaultId: 0, cancelId: 0, noLink: true,
+      title: 'Jalankan file program?', message: path.basename(p), detail: 'Jalankan hanya jika kamu percaya sumbernya.',
+    });
+    if (r.response !== 1) return;
+  }
+  if (await shell.openPath(p)) shell.showItemInFolder(p);   // tidak ada aplikasi pembuka
+});
 
 /* ------------------------------------------------------------------ */
 /*  Start                                                              */
@@ -1257,6 +1306,7 @@ if (!app.requestSingleInstanceLock()) {
     loadPins();
     loadPerms();
     dl.load();
+    for (const d of dl.list()) { const p = dl.donePath(d.id); if (p) cacheDragIcon(p); }
     locked = !!profiles.get(profiles.active).pass;
 
     if (process.platform === 'darwin') {

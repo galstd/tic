@@ -56,6 +56,7 @@
 .it .h{color:var(--muted);font-size:11px;max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .it .rm{opacity:0}
 .it:hover .rm{opacity:.8}
+.it .in{flex:1;padding:4px 7px}
 .empty{color:var(--muted);line-height:1.5;padding:4px 2px 8px}
 .newbtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;border-radius:9px;background:rgba(255,255,255,.1);margin-top:4px}
 .newbtn:hover{background:rgba(255,255,255,.18)}
@@ -242,12 +243,37 @@ function buildFolderFly(f) {
     const hh = h('span', 'h'); hh.textContent = hostOf(it.url);
     const rm = h('button', 'ib2 rm', UI.icon('close')); rm.title = 'Hapus dari favorit';
     rm.onclick = (e) => { e.stopPropagation(); host.send('favs:item-remove', { folderId: f.id, itemId: it.id }); };
-    r.append(tt, hh, rm);
+    const rn = h('button', 'ib2 rm', UI.icon('pencil')); rn.title = 'Ubah nama';
+    rn.onclick = (e) => { e.stopPropagation(); renameItem(r, f.id, it); };
+    r.append(tt, hh, rn, rm);
     r.onclick = () => { host.send('favs:open', { url: it.url }); closeAll(); };
     r.onauxclick = (e) => { if (e.button === 1) { host.send('favs:open', { url: it.url, newTab: true }); closeAll(); } };
     wrap.append(r);
   });
   return wrap;
+}
+
+function renameItem(row, folderId, it) {
+  const input = h('input', 'in'); input.value = it.title; input.maxLength = 200; input.spellcheck = false;
+  const ok = h('button', 'ib2', UI.icon('check')); ok.title = 'Simpan';
+  const restore = [...row.childNodes], open = row.onclick, aux = row.onauxclick;
+  let done = false;
+  const finish = (save) => {
+    if (done) return; done = true;
+    const title = input.value.trim();
+    if (save && title && title !== it.title) { it.title = title; host.send('favs:item-rename', { folderId, itemId: it.id, title }); restore[1].textContent = title; }
+    row.replaceChildren(...restore); row.onclick = open; row.onauxclick = aux;
+  };
+  row.onclick = row.onauxclick = null;
+  row.replaceChildren(input, ok);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') finish(true);
+    else if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+  ok.onmousedown = (e) => e.preventDefault();
+  ok.onclick = (e) => { e.stopPropagation(); finish(true); };
+  input.focus(); input.select();
 }
 
 function buildChoose() {
