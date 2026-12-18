@@ -46,7 +46,7 @@
   opacity:0;transform:translateX(-10px);transition:opacity .2s,transform .28s cubic-bezier(.22,1,.36,1);scrollbar-width:none}
 #panel::-webkit-scrollbar,#dlPanel::-webkit-scrollbar,#favPanel::-webkit-scrollbar{display:none}
 #panel.shown,#dlPanel.shown,#favPanel.shown{opacity:1;transform:none}
-#dlPanel{top:29px;padding:12px}
+#dlPanel{padding:12px}
 .dr.done{cursor:grab}.dr.done:hover{background:rgba(255,255,255,.1)}
 .dr{padding:8px;border-radius:9px;background:rgba(0,0,0,.2);margin-top:6px}
 .dn{display:flex;align-items:center;gap:4px}
@@ -155,6 +155,7 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
     <div class="upd" id="appUpdBar"><div class="grow"><b id="appUpdTxt"></b><div class="sub" id="appUpdSub"></div></div><button class="btn" id="appUpdBtn">Cek pembaruan</button></div>
 
     <section class="pg" data-p="umum">
+      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b id="defTxt">Browser default</b><div class="sub" id="defSub"></div></span><button class="btn primary" id="defBtn">Jadikan default</button></div></div>
       <div class="lbl">Halaman tab baru</div>
       <div class="row"><input class="in grow" id="newTabUrl" spellcheck="false" placeholder="https://homepage.masgal.workers.dev"><button class="btn primary" id="saveUrl">Simpan</button></div>
       <div class="lbl">Mesin pencari</div>
@@ -283,6 +284,7 @@ const bodyH = () => 58 + (favHidden() ? 0 : 26) + (favMounted ? favInner.scrollH
 
 /* ---------- ukuran area view -> main ---------- */
 function reportSize() {
+  if (panelOpen && curPanel) placePanel(curPanel);
   let w = pillMounted ? 32 : 0, h = pillMounted ? bodyH() : 0;
   if (tipWanted && !panelOpen && pillMounted) w = 32 + 6 + tip.offsetWidth + 8;
   if (panelOpen && curPanel) { w = Math.max(w, 38 + curPanel.offsetWidth + 6); h = Math.max(h, curPanel.offsetTop + curPanel.scrollHeight + 4); }
@@ -432,6 +434,25 @@ pill.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 /* ---------- panel pengaturan ---------- */
+/* Panel (Pengaturan / Unduhan / isi folder favorit) sejajar dengan tombol yang diklik, bukan menempel di puncak view.
+   Kalau kurang tempat di bawah, panel digeser naik secukupnya (tinggi area dikirim main lewat 'rail:avail'). */
+let availH = 0;
+function panelAnchor(el) {
+  if (el === favPanel) return favAnchorKey === 'new' ? $('#addFolder') : foldersEl.querySelector('[data-fid="' + favAnchorKey + '"]');
+  return btnOf(el);
+}
+function placePanel(el) {
+  const a = panelAnchor(el);
+  if (!a || !a.isConnected) return;
+  const want = Math.round(a.getBoundingClientRect().top - 6);
+  let top = Math.max(0, want);
+  if (availH > 0) {
+    el.style.maxHeight = Math.max(120, availH - 10) + 'px';
+    top = Math.max(0, Math.min(want, availH - el.offsetHeight - 6));
+  }
+  if (el.style.top !== top + 'px') el.style.top = top + 'px';
+}
+host.on('rail:avail', (h) => { availH = h | 0; if (panelOpen && curPanel) { placePanel(curPanel); reportSize(); } });
 const btnOf = (el) => (el === panel ? $('#gear') : el === favPanel ? $('#favBtn') : $('#dlBtn'));
 let autoOpened = false;
 function openPanel(el = panel, auto = false) {
@@ -445,7 +466,8 @@ function openPanel(el = panel, auto = false) {
   if (el === dlPanel) renderDl();
   if (!auto) host.send('view:focus');   // buka otomatis tidak merebut ketikan dari halaman
   sync();
-  afterResize(() => { if (panelOpen && curPanel === el) el.classList.add('shown'); });
+  placePanel(el);
+  afterResize(() => { if (panelOpen && curPanel === el) { placePanel(el); el.classList.add('shown'); } });
 }
 function closePanel() {
   if (!panelOpen) return;
@@ -537,8 +559,20 @@ function renderPerms() {
   });
   setTimeout(reportSize, 0);
 }
+let defHint = false;
+$('#defBtn').onclick = () => { defHint = true; host.send('default:set'); fillDefault(); };
+function fillDefault() {
+  const on = !!state.isDefault, win = host.platform === 'win32';
+  $('#defTxt').textContent = on ? 'Tic adalah browser default' : 'Tic belum jadi browser default';
+  $('#defSub').textContent = on ? 'Tautan dari aplikasi lain terbuka di Tic.'
+    : defHint && win ? 'Pengaturan Windows terbuka: pilih Tic untuk HTTP dan HTTPS (Windows tidak mengizinkan aplikasi mengubahnya sendiri).'
+    : 'Tautan dari aplikasi lain (chat, email, dokumen) akan terbuka di Tic.';
+  $('#defBtn').style.display = on ? 'none' : '';
+  if (on) defHint = false;
+}
 function fillPanel() {
   const s = state.settings;
+  fillDefault();
   const mark = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   mark('#segEngine', s.searchEngine); mark('#segMat', s.material); mark('#segTabs', s.tabMode); mark('#segFav', s.favMode); mark('#segDns', s.dns); mark('#segLang', s.lang);
   if (document.activeElement !== $('#newTabUrl')) $('#newTabUrl').value = s.newTabUrl;
@@ -601,7 +635,7 @@ function fillPanel() {
 /* ---------- favorit: drop-down di bawah Unduhan + flyout isi folder ---------- */
 $('#favBtn').innerHTML = UI.icon('star');
 $('#addFolder').innerHTML = UI.icon('plus');
-let flyout = null, favSig = '', favFlySig = '', favAnchor = null, favCollapseT;
+let flyout = null, favSig = '', favFlySig = '', favAnchorKey = null, favCollapseT;
 const mkh = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const folderById = (id) => state.favorites.folders.find((f) => f.id === id);
 const hostOf = (u) => { try { return new URL(u).host; } catch { return u; } };
@@ -634,6 +668,7 @@ function renderFolders() {
   foldersEl.innerHTML = '';
   fl.forEach((f) => {
     const b = mkh('button', 'item fol' + (flyout && flyout.id === f.id && flyout.type !== 'new' ? ' sel' : ''), UI.icon(f.icon));
+    b.dataset.fid = f.id;
     b.style.background = f.color; b.style.color = UI.textOn(f.color);
     b.onclick = () => { hideTip(true); toggleFly({ type: 'folder', id: f.id }, b); };
     b.onmouseenter = () => showTip(b, f.name); b.onmouseleave = () => hideTip();
@@ -645,7 +680,7 @@ function toggleFly(f, anchor) {
   if (flyout && flyout.type === f.type && flyout.id === f.id) closeFly(); else showFly(f, anchor);
 }
 function showFly(f, anchor) {
-  flyout = f; if (anchor) favAnchor = anchor;
+  flyout = f; favAnchorKey = f.type === 'new' ? 'new' : f.id;   // tombol folder dibangun ulang tiap render, jadi dicari lewat id
   favSig = ''; renderFolders(); renderFly(true);
   if (!(panelOpen && curPanel === favPanel)) openPanel(favPanel);
   placeFav();
@@ -656,8 +691,7 @@ function closeFly() {
   if (panelOpen && curPanel === favPanel) closePanel();
 }
 function placeFav() {
-  if (!favAnchor || !favAnchor.isConnected) return;
-  favPanel.style.top = Math.max(0, Math.round(favAnchor.getBoundingClientRect().top - 6)) + 'px';
+  placePanel(favPanel);
   setTimeout(reportSize, 0);
 }
 function editorFor(folder, afterSave) {

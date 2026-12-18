@@ -8,6 +8,7 @@ const { isWebApp } = require('./webapps');
 const { Passwords, csvToCreds } = require('./passwords');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
 
 /* ------------------------------------------------------------------ */
 /*  Konstanta                                                          */
@@ -72,6 +73,7 @@ const DEFAULTS = {
   unlock: true,         // izinkan salin teks & klik kanan walau situs melarang
   shieldOff: [],        // situs yang dikecualikan dari perisai
   shield: true,         // blokir iklan/pelacak/popup, upgrade https, konfirmasi file program
+  defaultAsked: false,  // pop-up "jadikan browser default" sudah pernah ditampilkan (sekali saja)
 };
 
 /* ------------------------------------------------------------------ */
@@ -113,6 +115,7 @@ function sanitize(s) {
   o.notifMute = s.notifMute === true;
   if (['id', 'en-US'].includes(s.lang)) o.lang = s.lang;
   o.autoUpdate = s.autoUpdate !== false;
+  o.defaultAsked = s.defaultAsked === true;
   o.sleepMin = [0, 5, 15, 30, 60].includes(s.sleepMin) ? s.sleepMin : 15;
   o.noSleep = (Array.isArray(s.noSleep) ? s.noSleep : []).filter((h) => typeof h === 'string' && /^[a-z0-9.-]{3,100}$/i.test(h)).slice(0, 100);
   if (Object.keys(DNS_SERVERS).includes(s.dns)) o.dns = s.dns;
@@ -348,6 +351,7 @@ function broadcast() {
     activeProfile: profiles.active,
     locked,
     downloads: dl.list(),
+    isDefault: defaultState,
   };
   for (const v of views()) v.webContents.send('state', state);
 }
@@ -355,6 +359,7 @@ function broadcast() {
 /* ------------------------------------------------------------------ */
 /*  Layout                                                             */
 /* ------------------------------------------------------------------ */
+let lastAvail = -1;
 function layout() {
   if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
@@ -369,6 +374,7 @@ function layout() {
   if (t && t.view) t.view.setBounds({ x: 0, y: full ? 0 : TOP_H, width: w, height: full ? h : avail });
   ui.setBounds({ x: 0, y: 0, width: w, height: locked ? h : Math.min(h, Math.max(TOP_H, uiH)) });
 
+  if (avail !== lastAvail && rail && !rail.webContents.isDestroyed()) { lastAvail = avail; rail.webContents.send('rail:avail', avail); }
   const reserve = 0;
   const off = railPanel ? 0 : Math.min(RAIL_TOP, Math.max(0, avail - 160));
   rail.setBounds({
@@ -855,6 +861,7 @@ function createWindow() {
   win.on('enter-full-screen', () => { layout(); repaint(); });
   win.on('leave-full-screen', () => { layout(); repaint(); });
   for (const ev of ['restore', 'show', 'focus', 'maximize', 'unmaximize', 'resized', 'moved']) win.on(ev, repaint);
+  win.on('focus', () => { checkDefault(); });   // status "browser default" diperbarui setelah kembali dari Pengaturan Windows
   for (const ev of ['unlock-screen', 'resume', 'display-metrics-changed']) { try { (ev === 'display-metrics-changed' ? screen : powerMonitor).on(ev, repaint); } catch { /* abaikan */ } }
   win.on('closed', () => { win = null; app.quit(); });
 
@@ -878,7 +885,7 @@ function createWindow() {
 /* ------------------------------------------------------------------ */
 /*  IPC                                                                */
 /* ------------------------------------------------------------------ */
-ipcMain.on('ui:ready', (e) => { if (isUi(e)) { layout(); broadcast(); if (viewOf(e) === 'ui') { sendProfiles(); if (permCur) ui.webContents.send('perm:ask', { id: permCur.id, host: permCur.host, keys: permCur.keys.map((k) => PERM_LABEL[k]) }); } } });
+ipcMain.on('ui:ready', (e) => { if (isUi(e)) { if (viewOf(e) === 'rail') lastAvail = -1; layout(); broadcast(); if (viewOf(e) === 'ui') { sendProfiles(); if (permCur) ui.webContents.send('perm:ask', { id: permCur.id, host: permCur.host, keys: permCur.keys.map((k) => PERM_LABEL[k]) }); } } });
 
 ipcMain.on('view:size', (e, s) => {
   const v = viewOf(e);
@@ -1097,7 +1104,7 @@ ipcMain.on('site:clear', async (e) => {
 ipcMain.on('tab:step', (e, d) => { if (isUi(e) && (d === 1 || d === -1)) switchBy(d); });
 ipcMain.on('settings:reset', (e) => {
   if (!isUi(e)) return;
-  settings = { ...DEFAULTS };
+  settings = { ...DEFAULTS, defaultAsked: settings.defaultAsked };
   saveSettings(); applySettings();
 });
 
@@ -1402,10 +1409,91 @@ app.commandLine.appendSwitch('disable-sync');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-networking');
+/* ------------------------------------------------------------------ */
+/*  Browser default                                                    */
+/* ------------------------------------------------------------------ */
+/* Windows 10/11 tidak mengizinkan aplikasi mengganti default sendiri. Yang bisa dilakukan: mendaftarkan Tic sebagai
+   browser (registry HKCU, tanpa admin) lalu membuka Pengaturan > Aplikasi default langsung di halaman Tic. */
+const WIN_KEY = 'Software\\Clients\\StartMenuInternet\\Tic';
+let defaultState = false;
+let pendingUrl = process.argv.slice(1).find((a) => /^https?:\/\//i.test(a)) || null;
+const argvUrl = (argv) => (argv || []).slice(1).find((a) => /^https?:\/\//i.test(a)) || null;
+function openFromOs(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  if (!win || locked) { if (!win) pendingUrl = url; return; }
+  createTab(url);
+}
+const exePath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+const regRun = (args) => new Promise((res) => execFile('reg', args, { windowsHide: true }, (err, out) => res(err ? '' : String(out))));
+const regAdd = (key, name, val) => regRun(['add', 'HKCU\\' + key, ...(name ? ['/v', name] : ['/ve']), '/t', 'REG_SZ', '/d', val, '/f']);
+async function registerWindowsBrowser() {
+  const exe = exePath(), K = WIN_KEY;
+  await Promise.all([
+    regAdd(K, null, 'Tic'),
+    regAdd(K + '\\Capabilities', 'ApplicationName', 'Tic'),
+    regAdd(K + '\\Capabilities', 'ApplicationDescription', 'Tic, browser pribadi ringan'),
+    regAdd(K + '\\Capabilities', 'ApplicationIcon', exe + ',0'),
+    regAdd(K + '\\Capabilities\\URLAssociations', 'http', 'TicURL'),
+    regAdd(K + '\\Capabilities\\URLAssociations', 'https', 'TicURL'),
+    regAdd(K + '\\DefaultIcon', null, exe + ',0'),
+    regAdd(K + '\\shell\\open\\command', null, '"' + exe + '"'),
+    regAdd('Software\\RegisteredApplications', 'Tic', K + '\\Capabilities'),
+    regAdd('Software\\Classes\\TicURL', null, 'Tic URL'),
+    regAdd('Software\\Classes\\TicURL', 'URL Protocol', ''),
+    regAdd('Software\\Classes\\TicURL\\DefaultIcon', null, exe + ',0'),
+    regAdd('Software\\Classes\\TicURL\\shell\\open\\command', null, '"' + exe + '" "%1"'),
+  ]);
+}
+async function checkDefault() {
+  let v = false;
+  try {
+    if (process.platform === 'win32') {
+      const q = (p) => regRun(['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\' + p + '\\UserChoice', '/v', 'ProgId']);
+      const [a, b] = await Promise.all([q('http'), q('https')]);
+      v = /TicURL/.test(a) && /TicURL/.test(b);
+    } else v = app.isDefaultProtocolClient('http') && app.isDefaultProtocolClient('https');
+  } catch { v = false; }
+  if (v !== defaultState) { defaultState = v; push(); }
+  return v;
+}
+async function makeDefaultBrowser() {
+  if (process.platform === 'win32') {
+    if (app.isPackaged) await registerWindowsBrowser();
+    const open = (u) => shell.openExternal(u);
+    try { await open('ms-settings:defaultapps?registeredAppUser=Tic'); } catch { try { await open('ms-settings:defaultapps'); } catch { /* abaikan */ } }
+  } else {
+    const a = process.defaultApp && process.argv[1] ? [process.execPath, [path.resolve(process.argv[1])]] : [];
+    try { app.setAsDefaultProtocolClient('http', ...a); app.setAsDefaultProtocolClient('https', ...a); } catch { /* abaikan */ }
+  }
+  setTimeout(checkDefault, 1500);
+}
+let askingDefault = false;
+async function askDefaultBrowser() {
+  if (settings.defaultAsked || askingDefault || !win || win.isDestroyed()) return;
+  if (locked) { setTimeout(askDefaultBrowser, 5000); return; }   // tunggu profil dibuka
+  if (await checkDefault()) { updateSettings({ defaultAsked: true }); return; }
+  askingDefault = true;
+  try {
+    const r = await dialog.showMessageBox(win, {
+      type: 'question', title: 'Browser default', buttons: ['Jadikan default', 'Nanti'], defaultId: 0, cancelId: 1, noLink: true,
+      message: 'Jadikan Tic sebagai browser default?',
+      detail: 'Tautan dari aplikasi lain (chat, email, dokumen) akan terbuka di Tic. Kamu juga bisa mengubahnya kapan saja di Pengaturan > Umum.',
+    });
+    updateSettings({ defaultAsked: true });
+    if (r.response === 0) makeDefaultBrowser();
+  } catch { /* abaikan */ }
+  askingDefault = false;
+}
+ipcMain.on('default:set', (e) => { if (isUi(e)) makeDefaultBrowser(); });
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', (_e, argv) => {
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    openFromOs(argvUrl(argv));
+  });
+  app.on('open-url', (e, url) => { e.preventDefault(); openFromOs(url); });   // macOS
 
   app.whenReady().then(() => {
     loadSettings();
@@ -1432,6 +1520,8 @@ if (!app.requestSingleInstanceLock()) {
     setupSession(profiles.partition(profiles.active));
 
     createWindow();
+    openFromOs(pendingUrl); pendingUrl = null;
+    setTimeout(askDefaultBrowser, 2500);
   });
 
   app.on('window-all-closed', () => app.quit());

@@ -81,6 +81,10 @@ Portable builds do not update themselves.
 
 ## Changelog
 
+**v1.0.8**
+- Panel Pengaturan, Unduhan, dan isi folder favorit kini sejajar dengan tombol yang diklik (sebelumnya menempel di puncak). Panel bergeser naik otomatis bila jendela pendek.
+- Browser default: pop-up sekali saat pertama dibuka (Jadikan default / Nanti), dan tombol di Pengaturan > Umum. Tautan dari aplikasi lain terbuka sebagai tab baru di Tic.
+
 **v1.0.7**
 - Favorit pindah ke tab samping, di bawah Unduhan: klik bintang untuk membuka folder (drop-down), klik folder untuk melihat isinya.
 - Nama favorit bisa diganti saat menambah favorit baru, juga lewat ikon pensil di daftar.
