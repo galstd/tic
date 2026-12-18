@@ -1,11 +1,7 @@
 {
   "name": "tic",
   "productName": "Tic",
-<<<<<<< HEAD
   "version": "1.0.7",
-=======
-  "version": "1.0.6",
->>>>>>> 9f1513facd8ba49944723b49497d123f020aa560
   "description": "Tic, browser pribadi ringan berbasis Chromium dengan tampilan liquid glass",
   "main": "main.js",
   "author": "me",
