@@ -5,6 +5,7 @@ const vault = require('./vault');
 const { Profiles } = require('./profiles');
 const { Downloads, uniquePath, RISKY } = require('./downloads');
 const { isWebApp } = require('./webapps');
+const { Passwords, csvToCreds } = require('./passwords');
 const path = require('path');
 const fs = require('fs');
 
@@ -57,6 +58,8 @@ const DEFAULTS = {
   tint: 55,             // 0 - 100
   accent: '#422f3e',
   tabMode: 'auto',      // auto | always | hidden
+  edgeLine: true,       // garis penanda kecil di tepi kiri saat tab samping tersembunyi
+  pwSave: true,         // tawarkan simpan & isi sandi
   gearAlways: false,    // tombol pengaturan selalu tampil (kalau false: ikut hide seperti tab)
   favMode: 'auto',      // auto | always | hidden (favorit pojok kiri bawah)
   dns: 'cloudflare',    // system | cloudflare | cloudflare-aman | google | quad9 (DNS-over-HTTPS)
@@ -100,6 +103,9 @@ function sanitize(s) {
   if (['auto', 'always', 'hidden'].includes(s.tabMode)) o.tabMode = s.tabMode;
   if (['auto', 'always', 'hidden'].includes(s.favMode)) o.favMode = s.favMode;
   else if (s.showFavorites === false) o.favMode = 'hidden';   // migrasi dari versi lama
+  if (o.favMode === 'always') o.favMode = 'auto';   // favorit kini bagian dari tab samping: tampil / sembunyi
+  o.edgeLine = s.edgeLine !== false;
+  o.pwSave = s.pwSave !== false;
   o.gearAlways = s.gearAlways === true;
   o.shield = s.shield !== false;
   o.unlock = s.unlock !== false;
@@ -136,7 +142,7 @@ function writeJsonP(file, obj) {
   if (p && p.pass && !profKey) return;   // profil terkunci: jangan menimpa file terenkripsi
   fs.writeFileSync(file, profKey ? vault.enc(profKey, obj) : JSON.stringify(obj, null, 2));
 }
-const PROFILE_FILES = ['favorites.json', 'pins.json', 'permissions.json', 'session.json'];
+const PROFILE_FILES = ['favorites.json', 'pins.json', 'permissions.json', 'session.json', 'passwords.json'];
 // Ubah bentuk simpanan satu profil: dari kunci lama (atau teks biasa) ke kunci baru (atau teks biasa)
 function reencryptProfile(id, oldKey, newKey) {
   for (const name of PROFILE_FILES) {
@@ -180,10 +186,11 @@ function currentPage() {
   const t = tabs.get(activeId);
   return t && isHttp(t.url) ? { title: t.title || t.url, url: t.url } : null;
 }
-function addCurrentTo(folder) {
+function addCurrentTo(folder, title) {
   const p = currentPage();
   if (!p || folder.items.some((i) => i.url === p.url)) return;
-  folder.items.push({ id: uid(), title: String(p.title).slice(0, 200), url: p.url });
+  const name = String(title || '').trim() || String(p.title);
+  folder.items.push({ id: uid(), title: name.slice(0, 200), url: p.url });
 }
 
 /* ------------------------------------------------------------------ */
@@ -237,6 +244,8 @@ function loadPerms() {
     for (const [h, v] of Object.entries(d)) if (/^[a-z0-9.:\-\[\]]{1,100}$/i.test(h) && Array.isArray(v)) grants[h] = v.filter((k) => PERM_LABEL[k]);
   } catch { /* belum ada */ }
 }
+const pwFile = () => profiles.file_(profiles.active, 'passwords.json');
+const passwords = new Passwords({ read: () => readJsonP(pwFile()), write: (o) => writeJsonP(pwFile(), o) });
 const savePerms = () => { try { writeJsonP(permFile(), grants); } catch { /* abaikan */ } };
 const granted = (h, k) => !!(grants[h] && grants[h].includes(k));
 function permKeys(permission, details) {
@@ -331,6 +340,8 @@ function broadcast() {
     blocked: blockedCount,
     blockLog,
     permGrants: Object.entries(grants).map(([host, keys]) => ({ host, keys })),
+    pwList: passwords.publicList(),
+    pwOk: passwords.available(),
     learned: shield.learnedCount(),
     appUpd: { ...appUpd, current: app.getVersion(), chromium: process.versions.chrome },
     siteHost: (() => { const t = activeTab(); return t && isHttp(t.url) ? hostOfUrl(t.url) : ''; })(),
@@ -352,13 +363,13 @@ function layout() {
 
   ui.setVisible(!full);
   rail.setVisible(!full && !locked);
-  favs.setVisible(!full && !locked && (settings.favMode !== 'hidden' || favsMode === 'add'));
+  favs.setVisible(!full && !locked && favsMode === 'add');
 
   const t = activeTab();
   if (t && t.view) t.view.setBounds({ x: 0, y: full ? 0 : TOP_H, width: w, height: full ? h : avail });
   ui.setBounds({ x: 0, y: 0, width: w, height: locked ? h : Math.min(h, Math.max(TOP_H, uiH)) });
 
-  const reserve = settings.favMode !== 'hidden' ? COL_W + 4 : 0;
+  const reserve = 0;
   const off = railPanel ? 0 : Math.min(RAIL_TOP, Math.max(0, avail - 160));
   rail.setBounds({
     x: 0, y: TOP_H + off,
@@ -369,7 +380,7 @@ function layout() {
   const fw = Math.min(w, Math.max(1, favsSize.w));
   const fh = Math.min(avail, Math.max(1, favsSize.h));
   if (favsMode === 'add') favs.setBounds({ x: Math.max(0, Math.min(favsAnchorX, w - fw)), y: TOP_H + 2, width: fw, height: fh });
-  else favs.setBounds({ x: 0, y: h - fh, width: fw, height: fh });   // closed / menu: menempel di pojok kiri bawah
+  else favs.setBounds({ x: 0, y: h - 1, width: 1, height: 1 });
 }
 
 function front() {
@@ -459,7 +470,8 @@ function wireTab(tab) {
     try { tab.title = new URL(url).host; } catch { /* abaikan */ }
     push();
   });
-  wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) { tab.url = url; push(); } });
+  wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) { tab.url = url; push(); pwOnNav(wc); } });
+  wc.on('did-navigate', () => pwOnNav(wc));
 
   // "gesture" = klik/ketikan pengguna terakhir di tab ini; popup & pindah halaman lintas-situs tanpa gesture dianggap iklan
   const stamp = () => { tab.gesture = Date.now(); };
@@ -724,7 +736,6 @@ function applySettings() {
 /* ------------------------------------------------------------------ */
 /*  Zona pemicu tab di tepi kiri (dibaca dari posisi kursor)           */
 /* ------------------------------------------------------------------ */
-const FAV_ZONE = 110;            // tinggi zona pemicu favorit di tepi kiri bawah
 let hotRail = false, hotFavs = false, edgeSince = 0;
 function pollHot() {
   let r = false, f = false;
@@ -733,8 +744,7 @@ function pollHot() {
     const cb = win.getContentBounds();
     const rx = p.x - cb.x, ry = p.y - cb.y;
     if (win.isFocused() && rx >= 0 && rx <= HOT_W && ry >= TOP_H && ry <= cb.height) {
-      if (ry >= cb.height - FAV_ZONE) f = true;
-      else if (ry >= TOP_H + RAIL_TOP && (hotRail || rx <= RAIL_EDGE)) {
+      if (ry >= TOP_H + RAIL_TOP && (hotRail || rx <= RAIL_EDGE)) {
         if (!edgeSince) edgeSince = Date.now();
         r = hotRail || Date.now() - edgeSince >= RAIL_DWELL;
       }
@@ -898,8 +908,7 @@ ipcMain.on('settings:set', (e, patch) => {
 
 /* --- favorit --- */
 function setFavsMode(mode) {
-  if (!['closed', 'menu', 'add'].includes(mode)) return;
-  if (mode === 'menu' && settings.favMode === 'hidden') return;
+  if (!['closed', 'add'].includes(mode)) return;
   favsMode = mode;
   layout();
   if (mode !== 'closed') favs.webContents.focus();
@@ -921,7 +930,7 @@ ipcMain.on('favs:folder-save', (e, d) => {
   let folder = favorites.folders.find((f) => f.id === d.id);
   if (folder) Object.assign(folder, clean);
   else { folder = { id: uid(), ...clean, items: [] }; favorites.folders.push(folder); }
-  if (d.addCurrent) addCurrentTo(folder);
+  if (d.addCurrent) addCurrentTo(folder, d.title);
   saveFavs(); push();
 });
 ipcMain.on('favs:folder-delete', (e, id) => {
@@ -935,7 +944,7 @@ ipcMain.on('favs:toggle-current', (e, d) => {
   const p = currentPage();
   if (!folder || !p) return;
   const i = folder.items.findIndex((x) => x.url === p.url);
-  if (i >= 0) folder.items.splice(i, 1); else addCurrentTo(folder);
+  if (i >= 0) folder.items.splice(i, 1); else addCurrentTo(folder, d.title);
   saveFavs(); push();
 });
 ipcMain.on('favs:remove-current', (e) => {
@@ -1106,8 +1115,11 @@ function setupSession(part) {
   const ses = session.fromPartition(part);
   ses.setUserAgent(cleanUA(), acceptLang());
   const mediaPreload = path.join(__dirname, 'preload-media.js');
-  if (typeof ses.registerPreloadScript === 'function') ses.registerPreloadScript({ type: 'frame', filePath: mediaPreload });
-  else ses.setPreloads([mediaPreload]);
+  const pwPreload = path.join(__dirname, 'preload-pw.js');
+  if (typeof ses.registerPreloadScript === 'function') {
+    ses.registerPreloadScript({ type: 'frame', filePath: mediaPreload });
+    ses.registerPreloadScript({ type: 'frame', filePath: pwPreload });
+  } else ses.setPreloads([mediaPreload, pwPreload]);
   const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     if (allowed.has(permission)) return cb(true);
@@ -1168,7 +1180,8 @@ function enterProfile(id, { restore = false } = {}) {
   if (fsTab !== null) { fsTab = null; win.setFullScreen(false); }
   profiles.setActive(id);
   setupSession(profiles.partition(id));
-  loadFavs(); loadPins(); loadPerms();
+  loadFavs(); loadPins(); loadPerms(); passwords.load();
+  pwPending.clear(); pwOffer = null;
   locked = false; favsMode = 'closed'; uiH = TOP_H;
   const ses = restore ? readSession(id) : { urls: [], active: 0 };
   if (ses.urls.length) {
@@ -1224,6 +1237,105 @@ ipcMain.on('profile:pick-avatar', async (e) => {
   if (r.ok) ui.webContents.send('profile:avatar', r.dataUrl);
   else if (!r.canceled) reply({ op: 'avatar', ok: false, error: r.error });
   else reply({ op: 'avatar', ok: false, canceled: true });
+});
+
+/* --- password manager (ui/preload-pw.js menangkap & mengisi; di sini penyimpanan dan keputusannya) --- */
+const pwSecure = (o) => /^https:\/\//i.test(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(o);
+const senderTab = (e) => { for (const t of tabs.values()) if (t.view && !t.view.webContents.isDestroyed() && t.view.webContents === e.sender) return t; return null; };
+const frameOrigin = (e) => { try { return new URL(e.senderFrame.url).origin; } catch { return ''; } };
+const pwReady = () => settings.pwSave && !locked && passwords.available();
+const pwPending = new Map();
+let pwOffer = null, pwOfferT = null;
+ipcMain.handle('pw:creds', (e) => {
+  const o = frameOrigin(e);
+  if (!senderTab(e) || !pwReady() || !pwSecure(o)) return [];
+  return passwords.creds(o);
+});
+// Sandi hanya diberikan ke frame dengan origin yang SAMA PERSIS dengan yang tersimpan
+ipcMain.handle('pw:fill', (e, id) => {
+  const o = frameOrigin(e), it = typeof id === 'string' ? passwords.get(id) : null;
+  if (!senderTab(e) || !pwReady() || !it || it.origin !== o || !pwSecure(o)) return null;
+  const password = passwords.secret(id);
+  return password == null ? null : { username: it.user, password };
+});
+ipcMain.on('pw:submit', (e, d) => {
+  const t = senderTab(e), o = frameOrigin(e);
+  if (!t || !pwReady() || !pwSecure(o) || !d || typeof d.password !== 'string' || !d.password || d.password.length > 500) return;
+  const user = typeof d.username === 'string' ? d.username.slice(0, 300) : '';
+  const host = hostOfUrl(o);
+  if (passwords.isNever(host)) return;
+  const kind = passwords.check(o, user, d.password);
+  if (kind === 'same') return;
+  const wcId = t.view.webContents.id;
+  pwPending.set(wcId, { origin: o, host, user, password: d.password, kind, t: Date.now(), seen: false, nav: false });
+  setTimeout(() => { const p = pwPending.get(wcId); if (p && Date.now() - p.t >= 29000) pwPending.delete(wcId); }, 30000);
+});
+// Tawaran simpan baru muncul setelah login tampak berhasil: halaman berpindah dan form login tidak muncul lagi (atau form lenyap di halaman yang sama)
+ipcMain.on('pw:formseen', (e) => { const t = senderTab(e); const p = t && pwPending.get(t.view.webContents.id); if (p && p.nav) p.seen = true; });
+ipcMain.on('pw:gone', (e) => { const t = senderTab(e); if (t) pwDecide(t.view.webContents.id); });
+function pwOnNav(wc) {
+  const p = pwPending.get(wc.id);
+  if (!p || Date.now() - p.t > 25000) return;
+  p.nav = true; p.seen = false;
+  setTimeout(() => pwDecide(wc.id), 1200);
+}
+function pwDecide(wcId) {
+  const p = pwPending.get(wcId);
+  if (!p) return;
+  pwPending.delete(wcId);
+  if (p.nav && p.seen) return;   // form login muncul lagi = login gagal
+  if (!ui || ui.webContents.isDestroyed() || locked) return;
+  pwOffer = { id: uid(), ...p };
+  clearTimeout(pwOfferT);
+  const id = pwOffer.id;
+  pwOfferT = setTimeout(() => closeOffer(id), 60000);
+  ui.webContents.send('pw:offer', { id, host: p.host, user: p.user, update: p.kind === 'update' });
+}
+function closeOffer(id) {
+  if (!pwOffer || pwOffer.id !== id) return;
+  pwOffer = null; clearTimeout(pwOfferT);
+  if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('pw:close', { id });
+}
+ipcMain.on('pw:answer', (e, d) => {
+  if (viewOf(e) !== 'ui' || !d || !pwOffer || pwOffer.id !== d.id) return;
+  const o = pwOffer;
+  pwOffer = null; clearTimeout(pwOfferT);
+  if (d.answer === 'save') passwords.save(o.origin, o.user, o.password);
+  else if (d.answer === 'never') passwords.addNever(o.host);
+  push();
+});
+ipcMain.on('pw:delete', (e, id) => { if (isUi(e) && typeof id === 'string') { passwords.remove(id); push(); } });
+ipcMain.on('pw:clear', (e) => { if (isUi(e)) { passwords.clear(); push(); } });
+ipcMain.on('pw:open-google', (e) => { if (isUi(e)) createTab('https://passwords.google.com/'); });
+ipcMain.on('pw:copy', (e, id) => {
+  if (!isUi(e) || typeof id !== 'string') return;
+  const s = passwords.secret(id);
+  if (s == null) return;
+  clipboard.writeText(s);
+  setTimeout(() => { try { if (clipboard.readText() === s) clipboard.clear(); } catch { /* abaikan */ } }, 30000);   // bersihkan clipboard setelah 30 detik
+});
+const pwResult = (r) => { if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('pw:result', r); };
+ipcMain.on('pw:import', async (e) => {
+  if (!isUi(e) || locked) return;
+  try {
+    const r = await dialog.showOpenDialog(win, { title: 'Impor sandi (CSV)', properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (r.canceled || !r.filePaths[0]) return;
+    const file = r.filePaths[0];
+    if (fs.statSync(file).size > 8 * 1024 * 1024) return pwResult({ ok: false, error: 'File terlalu besar' });
+    const rows = csvToCreds(fs.readFileSync(file, 'utf8'));
+    if (!rows) return pwResult({ ok: false, error: 'Format CSV tidak dikenali (butuh kolom url dan password)' });
+    const out = passwords.importRows(rows);
+    push();
+    pwResult(out);
+    if (out.ok) {
+      const q = await dialog.showMessageBox(win, {
+        type: 'warning', buttons: ['Pindahkan ke Sampah', 'Biarkan'], defaultId: 0, cancelId: 1, noLink: true,
+        title: 'Hapus file CSV?', message: 'File CSV berisi sandi dalam teks biasa.',
+        detail: 'Sandi sudah diimpor ke Tic. Sebaiknya file ini dihapus agar tidak bisa dibaca orang lain.\n\n' + file,
+      });
+      if (q.response === 0) await shell.trashItem(file).catch(() => {});
+    }
+  } catch { pwResult({ ok: false, error: 'Gagal membaca file' }); }
 });
 
 /* --- unduhan --- */
@@ -1305,6 +1417,7 @@ if (!app.requestSingleInstanceLock()) {
     loadFavs();
     loadPins();
     loadPerms();
+    passwords.load();
     dl.load();
     for (const d of dl.list()) { const p = dl.donePath(d.id); if (p) cacheDragIcon(p); }
     locked = !!profiles.get(profiles.active).pass;

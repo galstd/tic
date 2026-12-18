@@ -6,109 +6,48 @@
 <title>Favorit</title>
 <link rel="stylesheet" href="common.css">
 <style>
+/* Dialog "tambah ke favorit" (daftar favorit ada di tab samping, rail.html) */
 #stage{position:absolute;inset:0}
-
-/* tumpukan ikon di pojok kiri bawah, gaya sama dengan tab kiri (tanpa animasi) */
-#stack{position:absolute;left:0;bottom:0;width:32px;padding:3px;border-radius:0 12px 0 0;
-  background:rgba(var(--accent-rgb),.93);box-shadow:2px -2px 8px rgba(0,0,0,.35);
-  transform:translateX(-115%);opacity:0;pointer-events:none;
-  transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .3s}
-#stack.stack-on{transform:none;opacity:1;pointer-events:auto}
-.item{position:relative;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;flex:none}
-.item:hover{filter:brightness(1.25)}
-.item.plain:hover{background:rgba(255,255,255,.12);filter:none}
-.item.sel{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7)}
-.item.plain.sel{background:rgba(255,255,255,.2);box-shadow:none}
-.sep{width:16px;height:1px;margin:3px 5px;background:rgba(255,255,255,.18)}
-#open{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .42s cubic-bezier(.22,1,.36,1),opacity .3s}
-.mode-menu #open{grid-template-rows:1fr;opacity:1}
-#openIn{overflow:hidden;min-height:0}
-#folders{display:flex;flex-direction:column;gap:2px;margin-top:2px}
-.mode-add #stack{display:none}
-
-#tip{position:absolute;left:38px;top:0;transform:translateY(-50%);max-width:300px;padding:6px 10px;border-radius:8px;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(var(--accent-rgb),.96);box-shadow:0 2px 10px rgba(0,0,0,.35);
-  display:block;visibility:hidden;pointer-events:none}
-#tip.on{visibility:visible}
-
-#pop{position:absolute;width:300px;overflow-y:auto;scrollbar-width:thin;display:none}
-.mode-menu #pop{opacity:0;transform:translateX(-10px);transition:opacity .2s,transform .28s cubic-bezier(.22,1,.36,1)}
-.mode-menu #pop.shown{opacity:1;transform:none}
-.mode-menu #pop{left:38px;bottom:0;max-height:calc(100vh - 6px)}
-.mode-add #pop{left:4px;top:4px;max-height:calc(100vh - 14px);opacity:0;transform:translateY(-8px) scale(.98);transform-origin:0 0;
-  transition:opacity .18s,transform .26s cubic-bezier(.22,1,.36,1)}
-.mode-add #pop.shown{opacity:1;transform:none}
+#pop{position:absolute;left:4px;top:4px;width:300px;max-height:calc(100vh - 14px);overflow-y:auto;scrollbar-width:thin;display:none;
+  opacity:0;transform:translateY(-8px) scale(.98);transform-origin:0 0;transition:opacity .18s,transform .26s cubic-bezier(.22,1,.36,1)}
+#pop.shown{opacity:1;transform:none}
 #popIn{padding:10px}
 .hd{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:8px}
 .hd .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib2{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;opacity:.8;flex:none}
 .ib2:hover{background:rgba(255,255,255,.14);opacity:1}
-.cur{margin:-2px 0 8px;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.22);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fchip{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center}
 .folder{border-radius:9px;margin-bottom:4px}
 .frow{display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:9px}
 .frow:hover{filter:brightness(1.18)}
 .fname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fcount{color:var(--muted);font-size:11px}
-.it{display:flex;align-items:center;gap:6px;padding:6px;border-radius:7px;cursor:pointer}
-.it:hover{background:rgba(255,255,255,.1)}
-.it .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.it .h{color:var(--muted);font-size:11px;max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.it .rm{opacity:0}
-.it:hover .rm{opacity:.8}
-.it .in{flex:1;padding:4px 7px}
-.empty{color:var(--muted);line-height:1.5;padding:4px 2px 8px}
 .newbtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;border-radius:9px;background:rgba(255,255,255,.1);margin-top:4px}
 .newbtn:hover{background:rgba(255,255,255,.18)}
 .danger:hover{background:rgba(190,60,80,.5)!important}
+.nm{margin:-2px 0 8px}
+.nm .lbl{margin:0 0 4px}
+.nm .url{margin-top:4px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
-<div id="stage" class="mode-closed">
-  <div id="stack">
-    <div id="open"><div id="openIn">
-      <button class="item plain" id="addBtn" data-tip="Folder favorit baru"></button>
-      <div id="folders"></div>
-      <div class="sep"></div>
-    </div></div>
-    <button class="item plain" id="starBtn" data-tip="Favorit"></button>
-  </div>
-  <div id="tip"></div>
-  <div id="pop" class="panel"><div id="popIn"></div></div>
-</div>
+<div id="stage"><div id="pop" class="panel"><div id="popIn"></div></div></div>
 <script src="lib.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
-const stage = $('#stage'), pop = $('#pop'), popIn = $('#popIn'), tip = $('#tip'), foldersEl = $('#folders');
-$('#starBtn').innerHTML = UI.icon('star');
-$('#addBtn').innerHTML = UI.icon('plus');
-
-let lastFm = null, revealed = false, inside = false, stackMounted = false, stackOn = false, openMounted = false, hideTimer, collapseTimer;
-let state = null, mode = 'closed', view = 'choose', flyout = null, editing = null, sig = '', closeT, tipWanted = false, tipT, lastSize = '';
+const pop = $('#pop'), popIn = $('#popIn');
+let state = null, mode = 'closed', view = 'choose', sig = '', closeT, lastSize = '', addTitle = '';
 
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const rgba = (hex, a) => 'rgba(' + UI.hexToRgb(hex) + ',' + a + ')';
-const hostOf = (u) => { try { return new URL(u).host; } catch { return u; } };
 const curTab = () => state && state.tabs.find((t) => t.id === state.activeId);
-const folderById = (id) => state.favorites.folders.find((f) => f.id === id);
 
-/* ---------- ukuran area view -> main ---------- */
 function reportSize() {
-  let size;
-  if (mode === 'add') size = { w: 4 + 300 + 10, h: popIn.offsetHeight + 4 + 10 };
-  else if (!stackMounted) size = { w: 0, h: 0 };
-  else {
-    const flyOn = !!flyout;
-    let w = 32, hh = 6 + 26 + (openMounted ? $('#openIn').scrollHeight : 0);
-    if (flyOn) { w = 38 + 300; hh = Math.max(hh, popIn.offsetHeight); }
-    else if (tipWanted) w = 38 + tip.offsetWidth + 6;
-    size = { w: w + 10, h: hh + 10 };
-  }
+  const size = mode === 'add' ? { w: 4 + 300 + 10, h: popIn.offsetHeight + 4 + 10 } : { w: 0, h: 0 };
   const key = mode + size.w + 'x' + size.h;
   if (key !== lastSize) { lastSize = key; host.send('view:size', size); }
 }
 new ResizeObserver(reportSize).observe(popIn);
-new ResizeObserver(reportSize).observe($('#openIn'));
 function afterResize(fn) {
   let done = false;
   const go = () => { if (done) return; done = true; requestAnimationFrame(() => requestAnimationFrame(fn)); };
@@ -116,82 +55,14 @@ function afterResize(fn) {
   setTimeout(go, 90);
 }
 
-/* ---------- tampil / sembunyi (animasi geser seperti tab kiri) ---------- */
-const favMode = () => (state ? state.settings.favMode : 'auto');
-const wantStack = () => favMode() === 'always' || revealed || mode === 'menu';
-function sync() {
-  clearTimeout(collapseTimer);
-  const ws = wantStack();
-  if (ws) stackMounted = true;
-  if (mode === 'menu') openMounted = true;
-  const grow = ws && !stackOn;
-  const apply = () => {
-    stackOn = wantStack();
-    $('#stack').classList.toggle('stack-on', stackOn);
-    if (!stackOn) hideTip();
-    if (!stackOn || mode !== 'menu') collapseTimer = setTimeout(() => {
-      stackMounted = wantStack(); openMounted = mode === 'menu'; reportSize();
-    }, 540);
-  };
-  reportSize();
-  if (grow) afterResize(apply); else apply();
-}
-function reveal() { clearTimeout(hideTimer); if (revealed) return; revealed = true; sync(); }
-function unreveal() { if (!revealed) return; revealed = false; sync(); }
-const scheduleHide = (ms) => { clearTimeout(hideTimer); hideTimer = setTimeout(() => { if (!inside) unreveal(); }, ms); };
-const root = document.documentElement;
-root.addEventListener('mouseenter', () => { inside = true; clearTimeout(hideTimer); });
-root.addEventListener('mousemove', (e) => { inside = true; clearTimeout(hideTimer); if (!e.target.closest('.item')) hideTip(); });
-root.addEventListener('mouseleave', () => { inside = false; hideTip(); scheduleHide(450); });
-host.on('favs:hot', (on) => { if (on) reveal(); else if (!inside) scheduleHide(450); });
-
-/* ---------- tooltip nama folder (tanpa animasi) ---------- */
-function showTip(el) {
-  if (mode !== 'menu' || flyout || !el.dataset.tip) return;
-  clearTimeout(tipT);
-  tip.textContent = el.dataset.tip;
-  const r = el.getBoundingClientRect();
-  tip.style.top = (r.top + r.height / 2) + 'px';
-  tipWanted = true; reportSize(); tip.classList.add('on');
-}
-function hideTip() {
-  tipWanted = false; tip.classList.remove('on');
-  clearTimeout(tipT); tipT = setTimeout(reportSize, 120);
-}
-['addBtn', 'starBtn'].forEach((id) => {
-  $('#' + id).addEventListener('mouseenter', (e) => showTip(e.currentTarget));
-  $('#' + id).addEventListener('mouseleave', hideTip);
-});
-
-/* ---------- buka / tutup ---------- */
-function setFlyout(f) { flyout = f; editing = null; render(true); }
 function closeAll() {
   if (mode === 'closed') return;
   pop.classList.remove('shown');
   clearTimeout(closeT);
-  closeT = setTimeout(() => { host.send('favs:mode', { mode: 'closed' }); if (!inside) scheduleHide(600); }, mode === 'add' ? 190 : 0);
+  closeT = setTimeout(() => host.send('favs:mode', { mode: 'closed' }), 190);
 }
-$('#starBtn').onclick = () => (mode === 'menu' ? closeAll() : host.send('favs:mode', { mode: 'menu' }));
-$('#addBtn').onclick = () => { hideTip(); setFlyout(flyout && flyout.type === 'new' ? null : { type: 'new' }); };
 window.addEventListener('blur', closeAll);
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (mode === 'menu' && flyout) setFlyout(null); else closeAll();
-});
-
-/* ---------- isi ---------- */
-function renderStack() {
-  foldersEl.innerHTML = '';
-  state.favorites.folders.forEach((f) => {
-    const b = h('button', 'item' + (flyout && flyout.id === f.id ? ' sel' : ''), UI.icon(f.icon));
-    b.style.background = f.color; b.style.color = UI.textOn(f.color);
-    b.dataset.tip = f.name;
-    b.onclick = () => { hideTip(); setFlyout(flyout && flyout.type === 'folder' && flyout.id === f.id ? null : { type: 'folder', id: f.id }); };
-    b.onmouseenter = () => showTip(b); b.onmouseleave = hideTip;
-    foldersEl.append(b);
-  });
-  $('#addBtn').classList.toggle('sel', !!(flyout && flyout.type === 'new'));
-}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 
 function folderRow(f, onClick, check) {
   const box = h('div', 'folder');
@@ -207,73 +78,17 @@ function folderRow(f, onClick, check) {
   return box;
 }
 
-function editorFor(folder, afterSave) {
-  const adding = mode === 'add';
+function editorFor() {
   return UI.folderEditor({
-    folder,
-    title: folder ? 'Ubah folder' : 'Folder favorit baru',
-    saveLabel: folder ? 'Simpan' : (adding ? 'Buat & simpan' : 'Buat folder'),
-    onSave: (d) => {
-      host.send('favs:folder-save', { ...d, addCurrent: adding && !folder });
-      afterSave();
-    },
+    folder: null,
+    title: 'Folder favorit baru',
+    saveLabel: 'Buat & simpan',
+    onSave: (d) => { host.send('favs:folder-save', { ...d, addCurrent: true, title: addTitle }); closeAll(); },
     onCancel: () => {
-      if (adding && !state.favorites.folders.length) closeAll();
-      else if (adding) { view = 'choose'; render(true); }
-      else setFlyout(folder ? { type: 'folder', id: folder.id } : null);
+      if (!state.favorites.folders.length) closeAll();
+      else { view = 'choose'; render(true); }
     },
   });
-}
-
-function buildFolderFly(f) {
-  const wrap = h('div');
-  const hd = h('div', 'hd');
-  const chip = h('span', 'fchip', UI.icon(f.icon));
-  chip.style.background = f.color; chip.style.color = UI.textOn(f.color);
-  const t = h('span', 'grow'); t.textContent = f.name;
-  const ed = h('button', 'ib2', UI.icon('pencil')); ed.title = 'Ubah folder';
-  ed.onclick = () => setFlyout({ type: 'edit', id: f.id });
-  const del = h('button', 'ib2 danger', UI.icon('trash')); del.title = 'Hapus folder';
-  del.onclick = () => { host.send('favs:folder-delete', f.id); setFlyout(null); };
-  hd.append(chip, t, ed, del); wrap.append(hd);
-  if (!f.items.length) { const e = h('div', 'empty'); e.textContent = 'Folder kosong. Buka situs lalu klik bintang di bar atas.'; wrap.append(e); }
-  f.items.forEach((it) => {
-    const r = h('div', 'it', UI.icon('globe'));
-    const tt = h('span', 't'); tt.textContent = it.title; tt.title = it.url;
-    const hh = h('span', 'h'); hh.textContent = hostOf(it.url);
-    const rm = h('button', 'ib2 rm', UI.icon('close')); rm.title = 'Hapus dari favorit';
-    rm.onclick = (e) => { e.stopPropagation(); host.send('favs:item-remove', { folderId: f.id, itemId: it.id }); };
-    const rn = h('button', 'ib2 rm', UI.icon('pencil')); rn.title = 'Ubah nama';
-    rn.onclick = (e) => { e.stopPropagation(); renameItem(r, f.id, it); };
-    r.append(tt, hh, rn, rm);
-    r.onclick = () => { host.send('favs:open', { url: it.url }); closeAll(); };
-    r.onauxclick = (e) => { if (e.button === 1) { host.send('favs:open', { url: it.url, newTab: true }); closeAll(); } };
-    wrap.append(r);
-  });
-  return wrap;
-}
-
-function renameItem(row, folderId, it) {
-  const input = h('input', 'in'); input.value = it.title; input.maxLength = 200; input.spellcheck = false;
-  const ok = h('button', 'ib2', UI.icon('check')); ok.title = 'Simpan';
-  const restore = [...row.childNodes], open = row.onclick, aux = row.onauxclick;
-  let done = false;
-  const finish = (save) => {
-    if (done) return; done = true;
-    const title = input.value.trim();
-    if (save && title && title !== it.title) { it.title = title; host.send('favs:item-rename', { folderId, itemId: it.id, title }); restore[1].textContent = title; }
-    row.replaceChildren(...restore); row.onclick = open; row.onauxclick = aux;
-  };
-  row.onclick = row.onauxclick = null;
-  row.replaceChildren(input, ok);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') finish(true);
-    else if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
-  });
-  input.addEventListener('blur', () => finish(true));
-  ok.onmousedown = (e) => e.preventDefault();
-  ok.onclick = (e) => { e.stopPropagation(); finish(true); };
-  input.focus(); input.select();
 }
 
 function buildChoose() {
@@ -282,10 +97,18 @@ function buildChoose() {
   const t = h('span', 'grow'); t.textContent = 'Simpan ke folder'; hd.append(t);
   const x = h('button', 'ib2', UI.icon('close')); x.onclick = closeAll; hd.append(x); wrap.append(hd);
   const tab = curTab();
-  const cur = h('div', 'cur'); cur.textContent = tab ? (tab.title || tab.url) : ''; wrap.append(cur);
+  // nama favorit bisa diganti sebelum disimpan
+  const nm = h('div', 'nm');
+  nm.append(h('div', 'lbl', 'Nama'));
+  const input = h('input', 'in'); input.maxLength = 200; input.spellcheck = false; input.placeholder = 'Nama favorit';
+  input.value = addTitle;
+  input.oninput = () => { addTitle = input.value; };
+  const u = h('div', 'url'); u.textContent = tab ? tab.url : '';
+  nm.append(input, u); wrap.append(nm);
   const folders = state.favorites.folders;
   const has = (f) => tab && f.items.some((i) => i.url === tab.url);
-  folders.forEach((f) => wrap.append(folderRow(f, () => { host.send('favs:toggle-current', { folderId: f.id }); closeAll(); }, has(f))));
+  const pick = (f) => { host.send('favs:toggle-current', { folderId: f.id, title: addTitle.trim() || (tab && (tab.title || tab.url)) }); closeAll(); };
+  folders.forEach((f) => wrap.append(folderRow(f, () => pick(f), has(f))));
   const nb = h('button', 'newbtn', UI.icon('plus') + '<span>Folder baru</span>');
   nb.onclick = () => { view = 'editor'; render(true); };
   wrap.append(nb);
@@ -294,59 +117,39 @@ function buildChoose() {
     rm.onclick = () => { host.send('favs:remove-current'); closeAll(); };
     wrap.append(rm);
   }
+  setTimeout(() => { if (view === 'choose' && !input.matches(':focus')) { input.focus(); input.select(); } }, 60);
   return wrap;
 }
 
-function signature() {
-  const t = mode === 'add' ? curTab() : null;
-  return JSON.stringify([mode, view, flyout, state.favorites, t && t.url]);
-}
-
 function render(force) {
-  if (mode === 'closed') return;
-  if (flyout && flyout.id && !folderById(flyout.id)) flyout = null;
-  const s = signature();
+  if (mode !== 'add') return;
+  const s = JSON.stringify([mode, view, state.favorites]);
   if (!force && s === sig) return;
-  const editorOpen = (mode === 'add' && view === 'editor') || (mode === 'menu' && flyout && (flyout.type === 'new' || flyout.type === 'edit'));
   sig = s;
-  renderStack();
-  let node = null;
-  if (mode === 'add') node = view === 'editor' ? editorFor(null, closeAll) : buildChoose();
-  else if (flyout) {
-    if (flyout.type === 'new') node = editorFor(null, () => setFlyout(null));
-    else if (flyout.type === 'edit') node = editorFor(folderById(flyout.id), () => setFlyout({ type: 'folder', id: flyout.id }));
-    else node = buildFolderFly(folderById(flyout.id));
-  }
-  // jangan bangun ulang editor saat user sedang mengetik (state sering berubah)
-  if (!force && editorOpen && popIn.firstChild) return;
   popIn.innerHTML = '';
-  if (node) popIn.append(node);
-  pop.style.display = node ? 'block' : 'none';
-  if (node && mode === 'menu') pop.classList.add('shown');
-  if (!node) pop.classList.remove('shown');
+  popIn.append(view === 'editor' ? editorFor() : buildChoose());
+  pop.style.display = 'block';
   setTimeout(reportSize, 0);
 }
 
-/* ---------- state ---------- */
 host.on('state', (s) => {
   state = s;
   document.documentElement.style.setProperty('--accent-rgb', UI.hexToRgb(s.settings.accent));
   if (s.favsMode !== mode) {
-    mode = s.favsMode;
-    stage.className = 'mode-' + mode;
-    $('#starBtn').classList.toggle('sel', mode === 'menu');
-    flyout = null; editing = null; sig = ''; lastSize = ''; hideTip();
+    mode = s.favsMode === 'add' ? 'add' : 'closed';
+    sig = ''; lastSize = '';
     pop.classList.remove('shown'); pop.style.display = 'none';
     if (mode === 'add') {
+      const t = curTab();
+      const saved = t && s.favorites.folders.flatMap((f) => f.items).find((i) => i.url === t.url);
+      addTitle = saved ? saved.title : (t ? (t.title || t.url) : '');
       view = s.favorites.folders.length ? 'choose' : 'editor';
       render(true);
       reportSize();
       afterResize(() => { if (mode === 'add') pop.classList.add('shown'); });
-    } else if (mode === 'menu') { render(true); }
-    sync();
+    } else reportSize();
     return;
   }
-  if (lastFm !== s.settings.favMode) { lastFm = s.settings.favMode; sync(); }
   render(false);
 });
 host.send('ui:ready');

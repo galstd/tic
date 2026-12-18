@@ -42,10 +42,10 @@
 #tip.on{opacity:1;transform:translateY(-50%)}
 
 /* panel pengaturan di sisi kanan */
-#panel,#dlPanel{position:absolute;left:38px;top:0;width:330px;max-height:calc(100vh - 10px);overflow-y:auto;padding:12px;display:none;
+#panel,#dlPanel,#favPanel{position:absolute;left:38px;top:0;width:330px;max-height:calc(100vh - 10px);overflow-y:auto;padding:12px;display:none;
   opacity:0;transform:translateX(-10px);transition:opacity .2s,transform .28s cubic-bezier(.22,1,.36,1);scrollbar-width:none}
-#panel::-webkit-scrollbar,#dlPanel::-webkit-scrollbar{display:none}
-#panel.shown,#dlPanel.shown{opacity:1;transform:none}
+#panel::-webkit-scrollbar,#dlPanel::-webkit-scrollbar,#favPanel::-webkit-scrollbar{display:none}
+#panel.shown,#dlPanel.shown,#favPanel.shown{opacity:1;transform:none}
 #dlPanel{top:29px;padding:12px}
 .dr.done{cursor:grab}.dr.done:hover{background:rgba(255,255,255,.1)}
 .dr{padding:8px;border-radius:9px;background:rgba(0,0,0,.2);margin-top:6px}
@@ -58,6 +58,32 @@
 .dr.done .bar i{background:#9bd8a8}.dr.bad .bar i{background:#d88}
 .ds{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #panel{width:344px}
+#favPanel{width:300px;padding:10px}
+/* favorit: drop-down di bawah tombol Unduhan */
+.favWrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .42s cubic-bezier(.22,1,.36,1),opacity .3s;opacity:0}
+.favOpen .favWrap{grid-template-rows:1fr;opacity:1}
+.fav-hidden .favWrap{display:none}
+#favInner{overflow:hidden;min-height:0;margin:0 -3px;padding:2px 3px 0}
+#folders{display:flex;flex-direction:column;gap:2px;margin-bottom:2px}
+.item.fol:hover{filter:brightness(1.25)}
+.item.fol.sel{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7)}
+#favBtn.open{background:rgba(255,255,255,.14)}
+/* isi flyout favorit */
+#favPanel .hd{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:8px}
+#favPanel .hd .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#favPanel .ib2{width:24px;height:24px}
+.fchip{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center}
+.it{display:flex;align-items:center;gap:6px;padding:6px;border-radius:7px;cursor:pointer}
+.it:hover{background:rgba(255,255,255,.1)}
+.it .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .hh{color:var(--muted);font-size:11px;max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .rm{opacity:0}.it:hover .rm{opacity:.8}
+.it .in{flex:1;padding:4px 7px}
+.empty{color:var(--muted);line-height:1.5;padding:4px 2px 8px}
+/* garis penanda tab di tepi kiri (hilang saat tab samping muncul) */
+#edge{position:absolute;left:0;top:0;width:4px;height:44px;border-radius:0 3px 3px 0;background:rgba(255,255,255,.55);box-shadow:0 0 6px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+.edge-on #edge{opacity:1}
+.pwr{display:flex;align-items:center;gap:8px}.pwr .grow{min-width:0}.pwr b{display:block;word-break:break-all}.pwr .sub{margin-top:1px;word-break:break-all}
 .item.sleeping .ic{opacity:.4;filter:grayscale(1)}
 .stabs{display:flex;gap:2px;padding:3px;border-radius:11px;background:rgba(0,0,0,.25);margin-bottom:10px}
 .stabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;border-radius:8px;font-size:10.5px;opacity:.6;transition:background .2s,opacity .2s}
@@ -100,6 +126,11 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
   <div id="pill">
     <button class="item" id="gear" aria-label="Pengaturan"></button>
     <button class="item" id="dlBtn" aria-label="Unduhan"><span class="ic"></span><span class="badge"></span></button>
+    <button class="item" id="favBtn" aria-label="Favorit"></button>
+    <div class="favWrap"><div id="favInner">
+      <div id="folders"></div>
+      <button class="item" id="addFolder" aria-label="Folder favorit baru"></button>
+    </div></div>
     <div class="tabsWrap"><div id="tabsInner">
       <div class="sep"></div>
       <div id="items"></div>
@@ -108,15 +139,17 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
     </div></div>
   </div>
   <div id="tip"></div>
+  <div id="edge"></div>
 
   <div id="dlPanel" class="panel">
     <div class="row"><h2 class="grow" style="font-size:14px;font-weight:600">Unduhan</h2><button class="ib2" id="dlClose" title="Tutup"></button></div>
     <div id="dlList"></div>
     <div class="note" id="dlNote">Klik file selesai untuk membukanya, atau seret ke halaman unggah. Menampilkan 5 unduhan terakhir. Yang lebih lama hilang dari daftar, tetapi file yang sudah tersimpan tetap ada di folder Unduhan.</div>
   </div>
+  <div id="favPanel" class="panel"><div id="favIn"></div></div>
   <div id="panel" class="panel">
     <div class="stabs" id="setTabs">
-      <button data-p="umum"></button><button data-p="tampilan"></button><button data-p="aman"></button><button data-p="izin"></button><button data-p="pintas"></button>
+      <button data-p="umum"></button><button data-p="tampilan"></button><button data-p="aman"></button><button data-p="izin"></button><button data-p="pintas"></button><button data-p="sandi"></button>
     </div>
 
     <div class="upd" id="appUpdBar"><div class="grow"><b id="appUpdTxt"></b><div class="sub" id="appUpdSub"></div></div><button class="btn" id="appUpdBtn">Cek pembaruan</button></div>
@@ -128,9 +161,10 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
       <div class="seg" id="segEngine"><button data-v="google">Google</button><button data-v="bing">Bing</button><button data-v="ddg">DuckDuckGo</button><button data-v="brave">Brave</button></div>
       <div class="lbl">Tab samping</div>
       <div class="seg" id="segTabs"><button data-v="auto">Auto-hide</button><button data-v="always">Selalu</button><button data-v="hidden">Sembunyi</button></div>
-      <div class="lbl">Favorit (pojok kiri bawah)</div>
-      <div class="seg" id="segFav"><button data-v="auto">Auto-hide</button><button data-v="always">Selalu</button><button data-v="hidden">Sembunyi</button></div>
-      <div class="card"><div class="row"><span class="grow">Tombol pengaturan selalu tampil</span><button class="tg" id="tgGear"></button></div></div>
+      <div class="lbl">Favorit di tab samping</div>
+      <div class="seg" id="segFav"><button data-v="auto">Tampil</button><button data-v="hidden">Sembunyi</button></div>
+      <div class="card"><div class="row"><span class="grow">Tombol pengaturan selalu tampil</span><button class="tg" id="tgGear"></button></div>
+        <div class="row"><span class="grow">Garis penanda tab di tepi kiri<div class="sub">Garis kecil menunjukkan letak tab samping; hilang saat tab muncul.</div></span><button class="tg" id="tgEdge"></button></div></div>
       <div class="lbl">Tidurkan tab latar belakang</div>
       <div class="seg" id="segSleep"><button data-v="0">Mati</button><button data-v="5">5 mnt</button><button data-v="15">15 mnt</button><button data-v="30">30 mnt</button><button data-v="60">60 mnt</button></div>
       <div class="card"><div class="row"><span class="grow" id="sleepLbl">Jangan tidurkan situs ini</span><button class="tg" id="tgSleep"></button></div><div class="sub" id="sleepList"></div></div>
@@ -197,6 +231,22 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
       <div class="kb"><span>DevTools</span><kbd>F12</kbd></div>
       <div class="note" style="margin-top:8px">Scroll di kolom tab kiri untuk pindah tab. Klik tengah / klik kanan ikon tab untuk menutup.</div>
     </section>
+
+    <section class="pg" data-p="sandi">
+      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b>Simpan &amp; isi sandi</b><div class="sub">Tic menawarkan menyimpan sandi setelah login berhasil. Saat kamu klik kolom login, akun tersimpan muncul di bawahnya. Sandi dienkripsi dengan Windows (terikat akun Windows-mu).</div></span><button class="tg" id="tgPw"></button></div></div>
+      <div class="note" id="pwWarn" style="color:#ffb0b0;margin-top:6px"></div>
+      <div class="card">
+        <div class="row"><span class="grow"><b>Pindah dari Google Password Manager</b><div class="sub">Sinkron langsung dengan Google tidak bisa di luar Chrome. Ekspor sandimu sebagai CSV lalu impor di sini.</div></span></div>
+        <div class="row" style="margin-top:8px"><button class="btn grow" id="pwGoogle">1. Buka passwords.google.com</button></div>
+        <div class="sub">Masuk, klik ikon gerigi (Setelan), lalu <b>Ekspor sandi</b> dan simpan filenya.</div>
+        <div class="row" style="margin-top:8px"><button class="btn primary grow" id="pwImport">2. Impor file CSV…</button></div>
+        <div class="sub" id="pwMsg">Setelah impor, Tic menawarkan memindahkan file CSV ke Sampah karena isinya teks biasa.</div>
+      </div>
+      <div class="lbl">Sandi tersimpan <span id="pwCount"></span></div>
+      <input class="in" id="pwFind" placeholder="Cari situs atau nama pengguna" spellcheck="false">
+      <div id="pwList"></div>
+      <div class="row" style="margin-top:10px"><button class="btn danger" id="pwClear">Hapus semua sandi</button></div>
+    </section>
   </div>
 </div>
 
@@ -206,7 +256,7 @@ const $ = (s) => document.querySelector(s);
 const stage = $('#stage'), pill = $('#pill'), inner = $('#tabsInner'), itemsEl = $('#items'), tip = $('#tip'), panel = $('#panel');
 $('#gear').innerHTML = UI.icon('gear');
 $('#plus').innerHTML = UI.icon('plus');
-const SET_TABS = { umum: ['sliders', 'Umum'], tampilan: ['eye', 'Tampilan'], aman: ['shield', 'Keamanan'], izin: ['lock', 'Izin'], pintas: ['keyboard', 'Pintasan'] };
+const SET_TABS = { umum: ['sliders', 'Umum'], tampilan: ['eye', 'Tampilan'], aman: ['shield', 'Keamanan'], izin: ['lock', 'Izin'], sandi: ['key', 'Sandi'], pintas: ['keyboard', 'Pintasan'] };
 document.querySelectorAll('#setTabs button').forEach((b) => {
   const [ic, label] = SET_TABS[b.dataset.p];
   b.innerHTML = UI.icon(ic) + '<span>' + label + '</span>';
@@ -224,23 +274,27 @@ $('#dlBtn .ic').innerHTML = UI.icon('download');
 const dlPanel = $('#dlPanel'); let curPanel = null;
 
 let state = null, mode = null, revealed = false, inside = false, tipWanted = false, panelOpen = false;
-let pillMounted = false, tabsMounted = false, pillOn = false, tabsOpen = false;
+let pillMounted = false, tabsMounted = false, pillOn = false, tabsOpen = false, favMounted = false, favOpen = false;
 let hideTimer, collapseTimer, tipTimer, lastSize = '';
 const els = new Map();
-const GEAR_ROW = 58;
+const favInner = $('#favInner'), foldersEl = $('#folders'), favPanel = $('#favPanel'), favIn = $('#favIn');
+const favHidden = () => !state || state.settings.favMode === 'hidden';
+const bodyH = () => 58 + (favHidden() ? 0 : 26) + (favMounted ? favInner.scrollHeight : 0) + (tabsMounted ? inner.scrollHeight : 0);
 
 /* ---------- ukuran area view -> main ---------- */
 function reportSize() {
-  let w = pillMounted ? 32 : 0, h = pillMounted ? GEAR_ROW + (tabsMounted ? inner.scrollHeight : 0) : 0;
+  let w = pillMounted ? 32 : 0, h = pillMounted ? bodyH() : 0;
   if (tipWanted && !panelOpen && pillMounted) w = 32 + 6 + tip.offsetWidth + 8;
   if (panelOpen && curPanel) { w = Math.max(w, 38 + curPanel.offsetWidth + 6); h = Math.max(h, curPanel.offsetTop + curPanel.scrollHeight + 4); }
   const panelView = panelOpen || !!(curPanel && curPanel.style.display === 'block');
   if (panelView) {
-    h = pillMounted ? GEAR_ROW + (tabsMounted ? inner.scrollHeight : 0) + 112 : 0;
+    h = pillMounted ? bodyH() + 112 : 0;
     if (curPanel) h = Math.max(h, curPanel.offsetTop + curPanel.scrollHeight + 4);
   }
   stage.classList.toggle('panel-view', panelView);
-  const size = (w || h) ? { w: Math.ceil(w + 10), h: Math.ceil(h + 10), panel: panelView } : { w: 0, h: 0, panel: false };
+  const edgeOn = !(w || h) && !panelView && !!state && state.settings.edgeLine !== false;
+  stage.classList.toggle('edge-on', edgeOn);
+  const size = edgeOn ? { w: 6, h: 44, panel: false } : (w || h) ? { w: Math.ceil(w + 10), h: Math.ceil(h + 10), panel: panelView } : { w: 0, h: 0, panel: false };
   const key = size.w + 'x' + size.h + size.panel;
   if (key !== lastSize) { lastSize = key; host.send('view:size', size); }
 }
@@ -378,7 +432,7 @@ pill.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 /* ---------- panel pengaturan ---------- */
-const btnOf = (el) => (el === panel ? $('#gear') : $('#dlBtn'));
+const btnOf = (el) => (el === panel ? $('#gear') : el === favPanel ? $('#favBtn') : $('#dlBtn'));
 let autoOpened = false;
 function openPanel(el = panel, auto = false) {
   if (panelOpen && curPanel === el) return;
@@ -396,6 +450,7 @@ function openPanel(el = panel, auto = false) {
 function closePanel() {
   if (!panelOpen) return;
   const el = curPanel;
+  if (el === favPanel) { flyout = null; favSig = ''; if (state) renderFolders(); }
   el.classList.remove('shown');
   btnOf(el).classList.remove('sel');
   panelOpen = false;   // blokir tip selama animasi tutup
@@ -493,6 +548,8 @@ function fillPanel() {
   $('#vTint').textContent = s.tint + '%';
   accent.set(s.accent);
   $('#tgGear').classList.toggle('on', !!s.gearAlways);
+  $('#tgEdge').classList.toggle('on', s.edgeLine !== false);
+  $('#tgPw').classList.toggle('on', s.pwSave !== false);
   $('#tgShield').classList.toggle('on', s.shield !== false);
   $('#tgUnlock').classList.toggle('on', s.unlock !== false);
   $('#tgAsk').classList.toggle('on', s.askPerms !== false);
@@ -539,6 +596,192 @@ function fillPanel() {
   const bl = state.blockLog || [];
   $('#shieldLog').textContent = bl.length ? 'Terakhir: ' + bl.slice().reverse().map((x) => x.kind + ' ' + x.url).join(' · ') : '';
   $('#shieldNote').textContent = (s.shield !== false ? 'Aktif' : 'Nonaktif') + ' · ' + (state.blocked || 0) + ' diblokir sesi ini. Iklan YouTube tidak difilter.';
+}
+
+/* ---------- favorit: drop-down di bawah Unduhan + flyout isi folder ---------- */
+$('#favBtn').innerHTML = UI.icon('star');
+$('#addFolder').innerHTML = UI.icon('plus');
+let flyout = null, favSig = '', favFlySig = '', favAnchor = null, favCollapseT;
+const mkh = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const folderById = (id) => state.favorites.folders.find((f) => f.id === id);
+const hostOf = (u) => { try { return new URL(u).host; } catch { return u; } };
+
+function setFavOpen(v) {
+  if (v && favHidden()) v = false;
+  if (v === favOpen) return;
+  favOpen = v;
+  clearTimeout(favCollapseT);
+  $('#favBtn').classList.toggle('open', v);
+  if (v) { favMounted = true; reportSize(); afterResize(() => { if (favOpen) stage.classList.add('favOpen'); }); }
+  else {
+    stage.classList.remove('favOpen');
+    if (flyout) closeFly();
+    favCollapseT = setTimeout(() => { if (!favOpen) { favMounted = false; reportSize(); } }, 540);
+  }
+}
+$('#favBtn').addEventListener('click', () => setFavOpen(!favOpen));
+$('#favBtn').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'Favorit'));
+$('#favBtn').addEventListener('mouseleave', () => hideTip());
+$('#addFolder').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'Folder favorit baru'));
+$('#addFolder').addEventListener('mouseleave', () => hideTip());
+$('#addFolder').onclick = () => { hideTip(true); toggleFly({ type: 'new' }, $('#addFolder')); };
+
+function renderFolders() {
+  const fl = state.favorites.folders;
+  const sig = JSON.stringify([fl.map((f) => [f.id, f.name, f.icon, f.color]), flyout && flyout.type, flyout && flyout.id]);
+  if (sig === favSig) return;
+  favSig = sig;
+  foldersEl.innerHTML = '';
+  fl.forEach((f) => {
+    const b = mkh('button', 'item fol' + (flyout && flyout.id === f.id && flyout.type !== 'new' ? ' sel' : ''), UI.icon(f.icon));
+    b.style.background = f.color; b.style.color = UI.textOn(f.color);
+    b.onclick = () => { hideTip(true); toggleFly({ type: 'folder', id: f.id }, b); };
+    b.onmouseenter = () => showTip(b, f.name); b.onmouseleave = () => hideTip();
+    foldersEl.append(b);
+  });
+  $('#addFolder').classList.toggle('sel', !!(flyout && flyout.type === 'new'));
+}
+function toggleFly(f, anchor) {
+  if (flyout && flyout.type === f.type && flyout.id === f.id) closeFly(); else showFly(f, anchor);
+}
+function showFly(f, anchor) {
+  flyout = f; if (anchor) favAnchor = anchor;
+  favSig = ''; renderFolders(); renderFly(true);
+  if (!(panelOpen && curPanel === favPanel)) openPanel(favPanel);
+  placeFav();
+}
+function closeFly() {
+  flyout = null; favSig = '';
+  if (state) renderFolders();
+  if (panelOpen && curPanel === favPanel) closePanel();
+}
+function placeFav() {
+  if (!favAnchor || !favAnchor.isConnected) return;
+  favPanel.style.top = Math.max(0, Math.round(favAnchor.getBoundingClientRect().top - 6)) + 'px';
+  setTimeout(reportSize, 0);
+}
+function editorFor(folder, afterSave) {
+  return UI.folderEditor({
+    folder,
+    title: folder ? 'Ubah folder' : 'Folder favorit baru',
+    saveLabel: folder ? 'Simpan' : 'Buat folder',
+    onSave: (d) => { host.send('favs:folder-save', d); afterSave(); },
+    onCancel: () => (folder ? showFly({ type: 'folder', id: folder.id }) : closeFly()),
+  });
+}
+function renameItem(row, folderId, it) {
+  const input = mkh('input', 'in'); input.value = it.title; input.maxLength = 200; input.spellcheck = false;
+  const ok = mkh('button', 'ib2', UI.icon('check')); ok.title = 'Simpan';
+  const restore = [...row.childNodes], open = row.onclick, aux = row.onauxclick;
+  let done = false;
+  const finish = (save) => {
+    if (done) return; done = true;
+    const title = input.value.trim();
+    if (save && title && title !== it.title) { it.title = title; host.send('favs:item-rename', { folderId, itemId: it.id, title }); restore[1].textContent = title; }
+    row.replaceChildren(...restore); row.onclick = open; row.onauxclick = aux;
+  };
+  row.onclick = row.onauxclick = null;
+  row.replaceChildren(input, ok);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') finish(true);
+    else if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+  ok.onmousedown = (e) => e.preventDefault();
+  ok.onclick = (e) => { e.stopPropagation(); finish(true); };
+  input.focus(); input.select();
+}
+function buildFolderFly(f) {
+  const wrap = mkh('div');
+  const hd = mkh('div', 'hd');
+  const chip = mkh('span', 'fchip', UI.icon(f.icon));
+  chip.style.background = f.color; chip.style.color = UI.textOn(f.color);
+  const t = mkh('span', 'grow'); t.textContent = f.name;
+  const ed = mkh('button', 'ib2', UI.icon('pencil')); ed.title = 'Ubah folder';
+  ed.onclick = () => showFly({ type: 'edit', id: f.id });
+  const del = mkh('button', 'ib2 danger', UI.icon('trash')); del.title = 'Hapus folder';
+  del.onclick = () => { host.send('favs:folder-delete', f.id); closeFly(); };
+  hd.append(chip, t, ed, del); wrap.append(hd);
+  if (!f.items.length) { const e = mkh('div', 'empty'); e.textContent = 'Folder kosong. Buka situs lalu klik bintang di bar atas.'; wrap.append(e); }
+  f.items.forEach((it) => {
+    const r = mkh('div', 'it', UI.icon('globe'));
+    const tt = mkh('span', 't'); tt.textContent = it.title; tt.title = it.url;
+    const hh = mkh('span', 'hh'); hh.textContent = hostOf(it.url);
+    const rn = mkh('button', 'ib2 rm', UI.icon('pencil')); rn.title = 'Ubah nama';
+    rn.onclick = (e) => { e.stopPropagation(); renameItem(r, f.id, it); };
+    const rm = mkh('button', 'ib2 rm', UI.icon('close')); rm.title = 'Hapus dari favorit';
+    rm.onclick = (e) => { e.stopPropagation(); host.send('favs:item-remove', { folderId: f.id, itemId: it.id }); };
+    r.append(tt, hh, rn, rm);
+    r.onclick = () => { host.send('favs:open', { url: it.url }); closePanel(); };
+    r.onauxclick = (e) => { if (e.button === 1) { host.send('favs:open', { url: it.url, newTab: true }); closePanel(); } };
+    wrap.append(r);
+  });
+  return wrap;
+}
+function renderFly(force) {
+  if (!flyout || !state) return;
+  if (flyout.id && !folderById(flyout.id)) { closeFly(); return; }
+  const s = JSON.stringify([flyout, state.favorites]);
+  const editorOpen = flyout.type === 'new' || flyout.type === 'edit';
+  if (!force && s === favFlySig) return;
+  if (!force && editorOpen && favIn.firstChild) return;   // jangan bangun ulang editor saat pengguna mengetik
+  favFlySig = s;
+  let node;
+  if (flyout.type === 'new') node = editorFor(null, () => closeFly());
+  else if (flyout.type === 'edit') node = editorFor(folderById(flyout.id), () => showFly({ type: 'folder', id: flyout.id }));
+  else node = buildFolderFly(folderById(flyout.id));
+  favIn.innerHTML = ''; favIn.append(node);
+  setTimeout(reportSize, 0);
+}
+function renderFavUi() {
+  const hide = favHidden();
+  $('#favBtn').style.display = hide ? 'none' : '';
+  stage.classList.toggle('fav-hidden', hide);
+  if (hide && favOpen) setFavOpen(false);
+  renderFolders(); renderFly(false);
+}
+
+/* ---------- sandi ---------- */
+let pwSig = '';
+$('#tgPw').onclick = () => set({ pwSave: !state.settings.pwSave });
+$('#tgEdge').onclick = () => set({ edgeLine: !state.settings.edgeLine });
+$('#pwGoogle').onclick = () => host.send('pw:open-google');
+$('#pwImport').onclick = () => host.send('pw:import');
+$('#pwFind').addEventListener('input', () => { pwSig = ''; if (state) renderPw(); });
+{
+  let armed = 0;
+  const b = $('#pwClear');
+  b.onclick = () => {
+    if (!armed) { b.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = 0; b.textContent = 'Hapus semua sandi'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; b.textContent = 'Hapus semua sandi'; host.send('pw:clear');
+  };
+}
+host.on('pw:result', (r) => {
+  $('#pwMsg').textContent = r.ok ? 'Diimpor: ' + r.added + ' baru, ' + r.updated + ' diperbarui, ' + r.skipped + ' dilewati.' : 'Gagal: ' + (r.error || 'tidak diketahui');
+  setTimeout(reportSize, 0);
+});
+function renderPw() {
+  const all = state.pwList || [];
+  $('#pwWarn').textContent = state.pwOk === false ? 'Penyimpanan aman sistem tidak tersedia, jadi sandi tidak bisa disimpan di perangkat ini.' : '';
+  $('#pwCount').textContent = all.length ? '(' + all.length + ')' : '';
+  const q = $('#pwFind').value.trim().toLowerCase();
+  const list = q ? all.filter((p) => (p.host + ' ' + p.user).toLowerCase().includes(q)) : all;
+  const sig = JSON.stringify([list.length, list.slice(0, 40)]);
+  if (sig === pwSig) return;
+  pwSig = sig;
+  const box = $('#pwList'); box.innerHTML = '';
+  if (!list.length) { const n = mkh('div', 'note'); n.style.marginTop = '4px'; n.textContent = all.length ? 'Tidak ada yang cocok.' : 'Belum ada sandi tersimpan.'; box.append(n); }
+  list.slice(0, 40).forEach((p) => {
+    const row = mkh('div', 'card pwr'); row.style.marginTop = '6px';
+    const tx = mkh('div', 'grow'); const b = mkh('b'); b.textContent = p.host; const u = mkh('div', 'sub'); u.textContent = p.user || '(tanpa nama pengguna)';
+    tx.append(b, u);
+    const cp = mkh('button', 'btn', 'Salin'); cp.style.cssText = 'padding:4px 8px;font-size:11px'; cp.title = 'Salin sandi (dihapus dari clipboard setelah 30 detik)';
+    cp.onclick = () => { host.send('pw:copy', p.id); cp.textContent = 'Tersalin'; setTimeout(() => { cp.textContent = 'Salin'; }, 1500); };
+    const rm = mkh('button', 'ib2', UI.icon('trash')); rm.title = 'Hapus'; rm.onclick = () => host.send('pw:delete', p.id);
+    row.append(tx, cp, rm); box.append(row);
+  });
+  if (list.length > 40) { const n = mkh('div', 'note'); n.textContent = '+' + (list.length - 40) + ' lainnya. Gunakan kotak cari.'; box.append(n); }
+  setTimeout(reportSize, 0);
 }
 
 /* ---------- unduhan ---------- */
@@ -604,7 +847,10 @@ host.on('state', (s) => {
   else if (gaChanged) sync();
   renderTabs();
   fillPanel();
+  renderPw();
+  renderFavUi();
   renderDl();
+  reportSize();
 });
 host.send('ui:ready');
 </script>

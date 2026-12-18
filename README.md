@@ -81,6 +81,12 @@ Portable builds do not update themselves.
 
 ## Changelog
 
+**v1.0.7**
+- Favorit pindah ke tab samping, di bawah Unduhan: klik bintang untuk membuka folder (drop-down), klik folder untuk melihat isinya.
+- Nama favorit bisa diganti saat menambah favorit baru, juga lewat ikon pensil di daftar.
+- Garis penanda kecil di tepi kiri menunjukkan letak tab samping; hilang saat tab muncul (bisa dimatikan di Pengaturan).
+- Password manager bawaan: tawaran simpan sandi setelah login, isi otomatis dari daftar di bawah kolom login, terenkripsi Windows. Impor CSV dari Google Password Manager.
+
 **v1.0.5**
 - Tab samping tidak lagi menutupi tombol Back milik situs: muncul hanya bila kursor mentok di tepi kiri sebentar, dan tidak di bagian atas halaman.
 - Nama favorit bisa diubah (ikon pensil).

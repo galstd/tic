@@ -163,6 +163,10 @@ html.locked #lock{display:block}
   <div class="pt"><span class="pic" id="permIc"></span><div class="ptx"><b id="permHost"></b><span id="permTxt"></span></div></div>
   <div class="pbtns"><button class="btn" id="pDeny">Blokir</button><button class="btn" id="pOnce">Sekali ini</button><button class="btn primary" id="pAlways">Selalu izinkan</button></div>
 </div>
+<div class="perm panel" id="pwo">
+  <div class="pt"><span class="pic" id="pwoIc"></span><div class="ptx"><b id="pwoTitle"></b><span id="pwoTxt"></span></div></div>
+  <div class="pbtns"><button class="btn" id="pwNever">Jangan pernah</button><button class="btn" id="pwSkip">Nanti</button><button class="btn primary" id="pwSave">Simpan</button></div>
+</div>
 <div id="lock"><div class="drag"></div><div class="card" id="lockCard"></div></div>
 <script src="lib.js"></script>
 <script>
@@ -270,10 +274,12 @@ function hideTip() {
 }
 let ppOpen = false;
 let permOpen = false;
+let pwoOpen = false;
 function sizeUi() {
   let h = tipWanted ? 72 : 32;
   if (ppOpen) h = Math.max(h, Math.ceil($('#pp').offsetHeight) + 46);
   if (permOpen) h = Math.max(h, Math.ceil($('#perm').offsetHeight) + 46);
+  if (pwoOpen) h = Math.max(h, Math.ceil($('#pwo').offsetHeight) + 46);
   host.send('view:size', { w: innerWidth, h });
 }
 
@@ -381,6 +387,32 @@ $('#pDeny').onclick = () => answer('deny');
 $('#pOnce').onclick = () => answer('once');
 $('#pAlways').onclick = () => answer('always');
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && permOpen) answer('deny'); });
+
+/* ================= tawaran simpan sandi ================= */
+let pwoId = null;
+const pwoEl = $('#pwo');
+host.on('pw:offer', (d) => {
+  pwoId = d.id;
+  $('#pwoIc').innerHTML = UI.icon('key');
+  $('#pwoTitle').textContent = (d.update ? 'Perbarui sandi untuk ' : 'Simpan sandi untuk ') + d.host + '?';
+  $('#pwoTxt').textContent = d.user ? 'Pengguna: ' + d.user : 'Tanpa nama pengguna';
+  $('#pwSave').textContent = d.update ? 'Perbarui' : 'Simpan';
+  pwoOpen = true;
+  pwoEl.style.display = 'block';
+  sizeUi();
+  setTimeout(() => { if (pwoOpen) pwoEl.classList.add('shown'); }, 80);
+});
+function closePwo() {
+  if (!pwoOpen) return;
+  pwoOpen = false; pwoEl.classList.remove('shown');
+  setTimeout(() => { if (!pwoOpen) { pwoEl.style.display = 'none'; sizeUi(); } }, 240);
+}
+host.on('pw:close', (d) => { if (d.id === pwoId) closePwo(); });
+const pwAnswer = (a) => { host.send('pw:answer', { id: pwoId, answer: a }); closePwo(); };
+$('#pwSave').onclick = () => pwAnswer('save');
+$('#pwSkip').onclick = () => pwAnswer('skip');
+$('#pwNever').onclick = () => pwAnswer('never');
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pwoOpen) pwAnswer('skip'); });
 
 /* ================= profil ================= */
 let profs = [], ppView = 'list', draft = null, pwOpen = null, perr = '', picking = false, lockTarget = null, lockErr = '';
