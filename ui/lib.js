@@ -47,6 +47,7 @@
     pause: '<path d="M9 6v12M15 6v12"/>',
     play: '<path d="M8 5.5v13l11-6.5z"/>',
     folderopen: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+    split: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/>',

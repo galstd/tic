@@ -144,7 +144,7 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
   <div id="dlPanel" class="panel">
     <div class="row"><h2 class="grow" style="font-size:14px;font-weight:600">Unduhan</h2><button class="ib2" id="dlClose" title="Tutup"></button></div>
     <div id="dlList"></div>
-    <div class="note" id="dlNote">Klik file selesai untuk membukanya, atau seret ke halaman unggah. Menampilkan 5 unduhan terakhir. Yang lebih lama hilang dari daftar, tetapi file yang sudah tersimpan tetap ada di folder Unduhan.</div>
+    <div class="note" id="dlNote">Klik file selesai untuk membukanya, atau seret ke halaman unggah.</div>
   </div>
   <div id="favPanel" class="panel"><div id="favIn"></div></div>
   <div id="panel" class="panel">
@@ -162,14 +162,13 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
       <div class="seg" id="segEngine"><button data-v="google">Google</button><button data-v="bing">Bing</button><button data-v="ddg">DuckDuckGo</button><button data-v="brave">Brave</button></div>
       <div class="lbl">Tab samping</div>
       <div class="seg" id="segTabs"><button data-v="auto">Auto-hide</button><button data-v="always">Selalu</button><button data-v="hidden">Sembunyi</button></div>
-      <div class="lbl">Favorit di tab samping</div>
-      <div class="seg" id="segFav"><button data-v="auto">Tampil</button><button data-v="hidden">Sembunyi</button></div>
-      <div class="card"><div class="row"><span class="grow">Tombol pengaturan selalu tampil</span><button class="tg" id="tgGear"></button></div>
-        <div class="row"><span class="grow">Garis penanda tab di tepi kiri<div class="sub">Garis kecil menunjukkan letak tab samping; hilang saat tab muncul.</div></span><button class="tg" id="tgEdge"></button></div></div>
+      <div class="card">
+        <div class="row"><span class="grow">Detektor video<div class="sub">Tab di kanan saat ada video</div></span><button class="tg" id="tgVdl"></button></div>
+        <div class="row"><span class="grow">Paksa klik kanan</span><button class="tg" id="tgForce"></button></div></div>
       <div class="lbl">Tidurkan tab latar belakang</div>
       <div class="seg" id="segSleep"><button data-v="0">Mati</button><button data-v="5">5 mnt</button><button data-v="15">15 mnt</button><button data-v="30">30 mnt</button><button data-v="60">60 mnt</button></div>
       <div class="card"><div class="row"><span class="grow" id="sleepLbl">Jangan tidurkan situs ini</span><button class="tg" id="tgSleep"></button></div><div class="sub" id="sleepList"></div></div>
-      <div class="card"><div class="row"><span class="grow" id="clrLbl">Hapus data situs ini</span><button class="btn danger" id="clrSite">Hapus</button></div><div class="sub">Cookie, login, dan penyimpanan situs di tab aktif dihapus lalu halaman dimuat ulang. Gunakan bila situs error/blank.</div></div>
+      <div class="card"><div class="row"><span class="grow" id="clrLbl">Hapus data situs ini</span><button class="btn danger" id="clrSite">Hapus</button></div></div>
       <div class="row" style="margin-top:12px"><button class="btn danger" id="reset">Reset pengaturan</button></div>
     </section>
 
@@ -188,53 +187,44 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
 
     <section class="pg" data-p="aman">
       <div class="card" style="margin-top:2px">
-        <div class="row"><span class="grow"><b>Perisai</b><div class="sub">Blokir iklan, pelacak, popup &amp; redirect paksa, upgrade HTTPS, konfirmasi file program.</div></span><button class="tg" id="tgShield"></button></div>
+        <div class="row"><span class="grow"><b>Perisai</b><div class="sub">Iklan, pelacak, popup</div></span><button class="tg" id="tgShield"></button></div>
         <div class="row"><span class="grow" id="siteLbl">Situs ini</span><button class="tg" id="tgSite"></button></div>
       </div>
       <div class="card">
-        <div class="row"><span class="grow">Izinkan salin teks &amp; klik kanan<div class="sub">Walau situs melarangnya.</div></span><button class="tg" id="tgUnlock"></button></div>
+        <div class="row"><span class="grow">Izinkan salin teks &amp; klik kanan</span><button class="tg" id="tgUnlock"></button></div>
       </div>
       <div class="card">
-        <div class="row"><span class="grow" id="learnNote"></span><button class="btn" id="clearLearned">Kosongkan</button></div>
-        <div class="sub">Tab iklan yang kamu tutup 3 kali dipelajari dan diblokir otomatis.</div>
-      </div>
-      <div class="card">
-        <div class="lbl" style="margin:0 0 6px">DNS aman (anti blokir DNS)</div>
+        <div class="lbl" style="margin:0 0 6px">DNS aman</div>
         <div class="seg" id="segDns"><button data-v="system">Sistem</button><button data-v="cloudflare">Cloudflare</button><button data-v="cloudflare-aman">CF+Aman</button><button data-v="google">Google</button><button data-v="quad9">Quad9</button></div>
-        <div class="sub">Memakai DNS terenkripsi (HTTPS). Menembus situs yang diblokir lewat DNS oleh ISP. "+Aman" dan Quad9 ikut memblokir situs malware. Tidak membantu bila ISP memblokir lewat IP.</div>
+        
       </div>
       <div class="note" style="margin-top:8px" id="shieldNote"></div>
       <div class="logline" id="shieldLog"></div>
     </section>
 
     <section class="pg" data-p="izin">
-      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b>Tanyakan dulu</b><div class="sub">Situs harus minta izin untuk kamera, mikrofon, lokasi, notifikasi, dan isi clipboard. Matikan = semua ditolak.</div></span><button class="tg" id="tgAsk"></button></div></div>
-      <div class="card"><div class="row"><span class="grow"><b>Bisukan notifikasi situs</b><div class="sub">Semua notifikasi dari situs ditolak, walau sudah pernah diizinkan.</div></span><button class="tg" id="tgMute"></button></div></div>
+      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b>Tanyakan dulu</b><div class="sub">Kamera, mikrofon, lokasi, notifikasi</div></span><button class="tg" id="tgAsk"></button></div></div>
+      <div class="card"><div class="row"><span class="grow"><b>Bisukan notifikasi situs</b></span><button class="tg" id="tgMute"></button></div></div>
       <div class="lbl">Izin yang kamu simpan</div>
       <div id="permList"></div>
-      <div class="card"><div class="row"><span class="grow"><b>Cek pembaruan otomatis</b><div class="sub">Memeriksa versi Chromium/Electron terbaru saat mulai dan tiap 12 jam.</div></span><button class="tg" id="tgAutoUpd"></button></div></div>
+      <div class="card"><div class="row"><span class="grow"><b>Cek pembaruan otomatis</b></span><button class="tg" id="tgAutoUpd"></button></div></div>
       <div class="row" style="margin-top:10px"><button class="btn" id="permClear">Cabut semua</button></div>
     </section>
 
     <section class="pg" data-p="pintas">
+      <div class="kb"><span>Split: tautan di panel HP</span><kbd>Ctrl+Klik kanan</kbd></div>
       <div class="kb"><span>Tab baru</span><kbd>Ctrl+T</kbd></div>
       <div class="kb"><span>Tutup tab</span><kbd>Ctrl+W</kbd></div>
-      <div class="kb"><span>Pindah tab</span><kbd>Ctrl+Tab</kbd></div>
-      <div class="kb"><span>Tab ke-1 s/d 9</span><kbd>Ctrl+1…9</kbd></div>
-      <div class="kb"><span>Alamat / cari</span><kbd>Ctrl+L</kbd></div>
       <div class="kb"><span>Muat ulang</span><kbd>Ctrl+R</kbd></div>
       <div class="kb"><span>Kembali / maju</span><kbd>Alt+← →</kbd></div>
       <div class="kb"><span>Tambah favorit</span><kbd>Ctrl+D</kbd></div>
       <div class="kb"><span>Sembunyikan tab</span><kbd>Ctrl+B</kbd></div>
-      <div class="kb"><span>Sembunyikan favorit</span><kbd>Ctrl+Shift+B</kbd></div>
       <div class="kb"><span>Screenshot halaman</span><kbd>Ctrl+Shift+S</kbd></div>
       <div class="kb"><span>Pengaturan</span><kbd>Ctrl+,</kbd></div>
-      <div class="kb"><span>DevTools</span><kbd>F12</kbd></div>
-      <div class="note" style="margin-top:8px">Scroll di kolom tab kiri untuk pindah tab. Klik tengah / klik kanan ikon tab untuk menutup.</div>
-    </section>
+          </section>
 
     <section class="pg" data-p="sandi">
-      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b>Simpan &amp; isi sandi</b><div class="sub">Tic menawarkan menyimpan sandi setelah login berhasil. Saat kamu klik kolom login, akun tersimpan muncul di bawahnya. Sandi dienkripsi dengan Windows (terikat akun Windows-mu).</div></span><button class="tg" id="tgPw"></button></div></div>
+      <div class="card" style="margin-top:2px"><div class="row"><span class="grow"><b>Simpan &amp; isi sandi</b><div class="sub">Dienkripsi dengan akun Windows</div></span><button class="tg" id="tgPw"></button></div></div>
       <div class="note" id="pwWarn" style="color:#ffb0b0;margin-top:6px"></div>
       <div class="card">
         <div class="row"><span class="grow"><b>Pindah dari Google Password Manager</b><div class="sub">Sinkron langsung dengan Google tidak bisa di luar Chrome. Ekspor sandimu sebagai CSV lalu impor di sini.</div></span></div>
@@ -508,7 +498,7 @@ $('#reset').onclick = (e) => {
 function seg(id, key) {
   $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => set({ [key]: b.dataset.v })));
 }
-seg('#segEngine', 'searchEngine'); seg('#segMat', 'material'); seg('#segTabs', 'tabMode'); seg('#segFav', 'favMode'); seg('#segDns', 'dns'); seg('#segLang', 'lang');
+seg('#segEngine', 'searchEngine'); seg('#segMat', 'material'); seg('#segTabs', 'tabMode'); seg('#segDns', 'dns'); seg('#segLang', 'lang');
 const saveUrl = () => set({ newTabUrl: $('#newTabUrl').value });
 $('#saveUrl').onclick = saveUrl;
 $('#newTabUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveUrl(); });
@@ -517,7 +507,6 @@ $('#tint').oninput = (e) => { $('#vTint').textContent = e.target.value + '%'; se
 const accent = UI.colorPicker('#422f3e', (c) => set({ accent: c }));
 $('#accentBox').appendChild(accent.el);
 $('#tgUnlock').onclick = () => set({ unlock: !state.settings.unlock });
-$('#clearLearned').onclick = () => host.send('shield:clear-learned');
 $('#appUpdBtn').onclick = () => { const a = state.appUpd || {}; host.send(a.state === 'ready' ? 'appupdate:install' : 'appupdate:check'); };
 $('#tgAutoUpd').onclick = () => set({ autoUpdate: !state.settings.autoUpdate });
 $('#tgMute').onclick = () => set({ notifMute: !state.settings.notifMute });
@@ -535,7 +524,6 @@ $('#tgAsk').onclick = () => set({ askPerms: !state.settings.askPerms });
 $('#permClear').onclick = () => host.send('perm:revoke-all');
 $('#tgSite').onclick = () => host.send('shield:site');
 $('#tgShield').onclick = () => set({ shield: !state.settings.shield });
-$('#tgGear').onclick = () => set({ gearAlways: !state.settings.gearAlways });
 
 const PL = { camera: 'kamera', microphone: 'mikrofon', geolocation: 'lokasi', notifications: 'notifikasi', 'clipboard-read': 'clipboard', 'local-fonts': 'font lokal' };
 let permSig = '';
@@ -574,15 +562,15 @@ function fillPanel() {
   const s = state.settings;
   fillDefault();
   const mark = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-  mark('#segEngine', s.searchEngine); mark('#segMat', s.material); mark('#segTabs', s.tabMode); mark('#segFav', s.favMode); mark('#segDns', s.dns); mark('#segLang', s.lang);
+  mark('#segEngine', s.searchEngine); mark('#segMat', s.material); mark('#segTabs', s.tabMode); mark('#segDns', s.dns); mark('#segLang', s.lang);
   if (document.activeElement !== $('#newTabUrl')) $('#newTabUrl').value = s.newTabUrl;
   if (document.activeElement !== $('#windowOpacity')) $('#windowOpacity').value = Math.round(s.windowOpacity * 100);
   $('#vOp').textContent = Math.round(s.windowOpacity * 100) + '%';
   if (document.activeElement !== $('#tint')) $('#tint').value = s.tint;
   $('#vTint').textContent = s.tint + '%';
   accent.set(s.accent);
-  $('#tgGear').classList.toggle('on', !!s.gearAlways);
-  $('#tgEdge').classList.toggle('on', s.edgeLine !== false);
+  $('#tgVdl').classList.toggle('on', s.videoDl !== false);
+  $('#tgForce').classList.toggle('on', s.forceMenu !== false);
   $('#tgPw').classList.toggle('on', s.pwSave !== false);
   $('#tgShield').classList.toggle('on', s.shield !== false);
   $('#tgUnlock').classList.toggle('on', s.unlock !== false);
@@ -626,7 +614,6 @@ function fillPanel() {
   siteBtn.style.opacity = host_ ? 1 : .35;
   siteBtn.style.pointerEvents = host_ ? '' : 'none';
   $('#siteLbl').textContent = host_ ? (off ? 'Nonaktif di ' : 'Aktif di ') + host_ : 'Buka sebuah situs dulu';
-  $('#learnNote').textContent = 'Dipelajari otomatis: ' + (state.learned || 0) + ' situs';
   const bl = state.blockLog || [];
   $('#shieldLog').textContent = bl.length ? 'Terakhir: ' + bl.slice().reverse().map((x) => x.kind + ' ' + x.url).join(' · ') : '';
   $('#shieldNote').textContent = (s.shield !== false ? 'Aktif' : 'Nonaktif') + ' · ' + (state.blocked || 0) + ' diblokir sesi ini. Iklan YouTube tidak difilter.';
@@ -778,7 +765,8 @@ function renderFavUi() {
 /* ---------- sandi ---------- */
 let pwSig = '';
 $('#tgPw').onclick = () => set({ pwSave: !state.settings.pwSave });
-$('#tgEdge').onclick = () => set({ edgeLine: !state.settings.edgeLine });
+$('#tgVdl').onclick = () => set({ videoDl: !state.settings.videoDl });
+$('#tgForce').onclick = () => set({ forceMenu: !state.settings.forceMenu });
 $('#pwGoogle').onclick = () => host.send('pw:open-google');
 $('#pwImport').onclick = () => host.send('pw:import');
 $('#pwFind').addEventListener('input', () => { pwSig = ''; if (state) renderPw(); });

@@ -10,7 +10,15 @@ const hostOfOrigin = (o) => { try { return new URL(o).host; } catch { return o; 
 
 class Passwords {
   constructor({ read, write }) { this.read = read; this.write = write; this.items = []; this.never = []; }
-  available() { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } }
+  // isEncryptionAvailable() sudah usang: pakai versi async, hasilnya disimpan agar available() tetap sinkron.
+  available() { return this._ok === true; }
+  warm() {
+    if (this._warm) return this._warm;
+    const f = safeStorage.isAsyncEncryptionAvailable;
+    this._warm = (typeof f === 'function' ? f.call(safeStorage) : Promise.resolve(safeStorage.isEncryptionAvailable()))
+      .then((v) => { this._ok = v === true; return this._ok; }, () => { this._ok = false; return false; });
+    return this._warm;
+  }
   load() {
     this.items = []; this.never = [];
     try {

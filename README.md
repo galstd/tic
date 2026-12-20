@@ -81,9 +81,22 @@ Portable builds do not update themselves.
 
 ## Changelog
 
+**v1.0.9**
+- **Split view**: tombol split di samping screenshot membagi layar 50:50. Ctrl+klik kanan pada tautan membukanya di panel kanan berukuran HP (UA & viewport mobile). Pembatas bisa digeser, klik ganda untuk 50:50.
+- Hemat RAM: tab latar tidur setelah 5 menit (bawaan), sesi dipulihkan dalam keadaan tidur (100 tab tidak memuat 100 halaman), cache lebih kecil, throttling tab latar aktif.
+- Pengaturan dirapikan: penjelasan panjang dan opsi kecil dihapus.
+- Cloudflare: User-Agent kini dipangkas seperti Chrome asli (`Chrome/156.0.0.0`) agar konsisten dengan Client Hints.
+
 **v1.0.8**
 - Panel Pengaturan, Unduhan, dan isi folder favorit kini sejajar dengan tombol yang diklik (sebelumnya menempel di puncak). Panel bergeser naik otomatis bila jendela pendek.
 - Browser default: pop-up sekali saat pertama dibuka (Jadikan default / Nanti), dan tombol di Pengaturan > Umum. Tautan dari aplikasi lain terbuka sebagai tab baru di Tic.
+- Detektor video (gaya Video DownloadHelper): tab kecil di tepi kanan halaman muncul otomatis saat ada video dan menghilang bila tidak ada; autohide (mengintip di tepi, melebar saat disorot), bisa digeser naik-turun, bisa dimatikan di Pengaturan > Umum. Isinya daftar video terdeteksi (berkas langsung, HLS, DASH, blob, termasuk di iframe/shadow DOM) dengan format, resolusi, durasi, ukuran, dan pilihan kualitas. Video berproteksi DRM tetap terdeteksi tetapi ditandai tidak bisa diunduh. Tidak terpengaruh CSP situs.
+- Paksa klik kanan (bisa dimatikan di Pengaturan > Umum): menu klik kanan terbuka di situs yang memblokirnya, dan di atas video ada item *Simpan video sebagai...*, *Salin alamat video*, *Buka video di tab baru*. Tidak aktif di aplikasi web seperti Google Docs/Figma.
+- Unduh video streaming HLS (.m3u8, termasuk AES-128 standar) menjadi .ts, dan DASH (.mpd) menjadi video .mp4 + audio .m4a terpisah. Video DRM/live ditolak. Alamat manifest dicatat dari lalu lintas jaringan, tanpa mengubah halaman.
+- Perbaikan verifikasi Cloudflare (penyebab terkuat): Electron tidak mengirim header client hints `Sec-CH-UA*` sama sekali, padahal Chrome/Chromium asli selalu mengirimnya. Kini Tic mengirimnya (nilai diambil dari `navigator.userAgentData` mesin ini sendiri), termasuk hint tingkat tinggi bila server meminta lewat `Accept-CH`/`Critical-CH` (dengan satu kali pengulangan seperti Chrome).
+- Perbaikan verifikasi Cloudflare (header bahasa): header Accept-Language yang dikirim Tic cacat (`id;q=0.9;q=0.9,...`, nilai q ganda) dan tidak cocok dengan `navigator.languages`; kini satu bahasa polos yang konsisten. Header DNT/GPC juga tidak ditambahkan pada tantangan Cloudflare.
+- Perbaikan verifikasi Cloudflare (tambahan): Tic tidak lagi mengubah fungsi bawaan browser di halaman/iframe tantangan Cloudflare (header `cf-mitigated`, `challenges.cloudflare.com`), dan perubahan di halaman lain dibungkus Proxy.
+- Peringatan `safeStorage.isEncryptionAvailable` yang usang diganti `isAsyncEncryptionAvailable`; log error mojo `WidgetHost` yang tidak berbahaya disembunyikan.
 
 **v1.0.7**
 - Favorit pindah ke tab samping, di bawah Unduhan: klik bintang untuk membuka folder (drop-down), klik folder untuk melihat isinya.

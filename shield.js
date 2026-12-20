@@ -56,7 +56,7 @@ const COSMETIC = `ins.adsbygoogle,.adsbygoogle,[id^="google_ads_"],[id^="div-gpt
 [id*="taboola"],[class*="taboola"],[id^="outbrain"],.OUTBRAIN,[data-ad-slot],[data-google-query-id],a[href*="doubleclick.net/"],
 iframe[src*="adsterra"],iframe[src*="exoclick"],iframe[src*="popads"],iframe[src*="mgid.com"]{display:none!important}`;
 
-function install(ses, { enabled, onBlock, upgrades, httpOk }) {
+function install(ses, { enabled, onBlock, upgrades, httpOk, challenge, extraHeaders }) {
   ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
     let u;
     try { u = new URL(d.url); } catch { return cb({}); }
@@ -80,8 +80,13 @@ function install(ses, { enabled, onBlock, upgrades, httpOk }) {
   });
   ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
     let tu = d.url; try { if (d.webContents) tu = d.webContents.getURL() || d.url; } catch { /* abaikan */ }
-    if (!enabled(tu)) return cb({});
-    const h = { ...d.requestHeaders, DNT: '1', 'Sec-GPC': '1' };
+    // header yang seharusnya dikirim browser Chromium asli (client hints) dan tidak dikirim Electron; independen dari perisai
+    let base = d.requestHeaders, extra = null;
+    if (extraHeaders) { try { extra = extraHeaders(d); } catch { extra = null; } if (extra) base = { ...base, ...extra }; }
+    if (!enabled(tu)) return cb(extra ? { requestHeaders: base } : {});
+    // Chrome asli tidak mengirim DNT/GPC secara bawaan: jangan tambahkan pada tantangan Cloudflare (supaya permintaan tampak biasa).
+    if ((challenge && challenge(d.webContents)) || /(^|\.)cloudflare\.com$/i.test(hostOf(d.url))) return cb(extra ? { requestHeaders: base } : {});
+    const h = { ...base, DNT: '1', 'Sec-GPC': '1' };
     cb({ requestHeaders: h });
   });
 }

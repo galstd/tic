@@ -110,6 +110,8 @@ html.locked #lock{display:block}
 .ss:hover{background:rgba(255,255,255,.14);opacity:1}
 .ss svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ss.ok{color:#9bd8a8;opacity:1}
+.sp{right:calc(var(--pr) + 60px + var(--mw,0px))}
+.sp.on{background:rgba(208,102,143,.35);opacity:1}
 .music{position:absolute;right:calc(var(--pr) + 32px);top:3px;height:26px;margin-right:6px;display:flex;align-items:center;gap:1px;padding:0 2px;
   border-radius:8px;background:rgba(255,255,255,.09);-webkit-app-region:no-drag;z-index:3;
   opacity:0;transform:translateX(16px) scale(.96);pointer-events:none;
@@ -147,6 +149,7 @@ html.locked #lock{display:block}
   <button class="ib fade" id="pin"></button>
   <div class="pins" id="pins"></div>
   <div class="title fade"><span id="title"></span></div>
+  <button class="ss sp" id="sp" title="Split layar 50:50 (Ctrl+klik kanan pada tautan: panel HP)"></button>
   <button class="ss" id="ss" title="Screenshot halaman (Ctrl+Shift+S)"></button>
   <button class="pf" id="pf" title="Profil"></button>
   <div class="music" id="music">
@@ -216,7 +219,7 @@ function layoutBar() {
   const pinsW = pinsEl.offsetWidth;
   const mus = musicShown ? music.offsetWidth + 6 : 0;
   document.documentElement.style.setProperty('--mw', mus + 'px');
-  const mw = mus + 32 + 28;
+  const mw = mus + 60 + 28;
   const ow = Math.max(140, Math.min(620, innerWidth - pr - pinsW - mw - 70));
   rootStyle.setProperty('--ow', ow + 'px');
   rootStyle.setProperty('--shift', Math.max(0, 3 + ow + 8 - pinsEl.offsetLeft) + 'px');
@@ -362,6 +365,12 @@ host.on('shot:done', () => {
   ssBtn.classList.add('ok'); ssBtn.innerHTML = UI.icon('check');
   setTimeout(() => { ssBtn.classList.remove('ok'); ssBtn.innerHTML = UI.icon('camera'); }, 1400);
 });
+
+/* ================= split ================= */
+const spBtn = $('#sp');
+spBtn.innerHTML = UI.icon('split');
+spBtn.onclick = () => host.send('split:toggle');
+host.on('state', (st) => spBtn.classList.toggle('on', !!st.split));
 
 /* ================= izin situs ================= */
 let permId = null;

@@ -2,8 +2,15 @@
 // Dijalankan di halaman web sebelum skripnya: menangkap handler Media Session (next/prev)
 // supaya tombol musik di bar atas bisa memanggilnya. Tidak mengekspos apa pun ke halaman selain variabel window.__gbMS.
 const { webFrame, ipcRenderer } = require('electron');
+// Halaman/iframe verifikasi Cloudflare (Turnstile, "Just a moment") memeriksa apakah fungsi bawaan browser diubah.
+// Di sana kami tidak mengubah apa pun; di halaman lain, fungsi yang dibungkus memakai Proxy agar toString()-nya tetap "[native code]".
+let SKIP = false;
 try {
-  webFrame.executeJavaScript(`(() => {
+  if (/(^|\.)(challenges\.cloudflare\.com|turnstile\.cloudflare\.com)$/i.test(location.hostname)) SKIP = true;
+  else if (window === window.top && ipcRenderer.sendSync('gb:cfchallenge') === true) SKIP = true;
+} catch (e) { /* abaikan */ }
+try {
+  if (!SKIP) webFrame.executeJavaScript(`(() => {
     try {
       const ms = navigator.mediaSession;
       if (!ms || window.__gbMS) return;
@@ -11,7 +18,7 @@ try {
       const orig = proto.setActionHandler;
       const store = {};
       Object.defineProperty(window, '__gbMS', { value: store, enumerable: false });
-      proto.setActionHandler = function (action, handler) { store[action] = handler; return orig.call(this, action, handler); };
+      proto.setActionHandler = new Proxy(orig, { apply(t, th, a) { try { store[a[0]] = a[1]; } catch (e) {} return Reflect.apply(t, th, a); } });
     } catch (e) {}
   })();`);
 } catch (e) { /* abaikan */ }
@@ -80,8 +87,8 @@ try {
 
 // Klik notifikasi situs biasanya memanggil window.focus(): teruskan ke browser agar tab itu dibuka (dibatasi & diperiksa di main).
 try {
-  if (window === window.top) {
-    webFrame.executeJavaScript(`(() => { try { const f = window.focus; window.focus = function () { try { window.dispatchEvent(new CustomEvent('__gbfocus')); } catch (e) {} return f.apply(this, arguments); }; } catch (e) {} })()`);
+  if (window === window.top && !SKIP) {
+    webFrame.executeJavaScript(`(() => { try { const f = window.focus; window.focus = new Proxy(f, { apply(t, th, a) { try { window.dispatchEvent(new CustomEvent('__gbfocus')); } catch (e) {} return Reflect.apply(t, th, a); } }); } catch (e) {} })()`);
     window.addEventListener('__gbfocus', () => { try { ipcRenderer.send('gb:focus'); } catch (e) { /* abaikan */ } });
   }
 } catch (e) { /* abaikan */ }

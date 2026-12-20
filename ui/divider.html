@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8">
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;cursor:col-resize;user-select:none}
+.g{position:absolute;left:50%;top:50%;width:4px;height:48px;margin:-24px 0 0 -2px;border-radius:2px;background:rgba(255,255,255,.55);box-shadow:0 0 0 1px rgba(0,0,0,.25);transition:background .15s,height .15s,margin .15s}
+body:hover .g,body.d .g{background:#d0668f;height:72px;margin-top:-36px}
+.l{position:absolute;inset:0 3px;background:rgba(26,16,24,.9)}
+</style>
+<div class="l"></div><div class="g"></div>
+<script>
+let on = false;
+addEventListener('pointerdown', (e) => { on = true; document.body.classList.add('d'); document.body.setPointerCapture(e.pointerId); host.send('split:drag', e.screenX); });
+addEventListener('pointermove', (e) => { if (on) host.send('split:drag', e.screenX); });
+const end = () => { if (!on) return; on = false; document.body.classList.remove('d'); host.send('split:end'); };
+addEventListener('pointerup', end); addEventListener('pointercancel', end);
+addEventListener('contextmenu', (e) => { e.preventDefault(); host.send('split:close'); });
+addEventListener('dblclick', () => host.send('split:drag', -1));
+</script>

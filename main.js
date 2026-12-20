@@ -3,12 +3,15 @@ const { powerMonitor, app, BaseWindow, WebContentsView, ipcMain, Menu, session, 
 const shield = require('./shield');
 const vault = require('./vault');
 const { Profiles } = require('./profiles');
-const { Downloads, uniquePath, RISKY } = require('./downloads');
+const { Downloads, uniquePath, safeName, RISKY } = require('./downloads');
+const streamdl = require('./streamdl');
 const { isWebApp } = require('./webapps');
 const { Passwords, csvToCreds } = require('./passwords');
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
+const http = require('http');
+const { BrowserWindow } = require('electron');
 
 /* ------------------------------------------------------------------ */
 /*  Konstanta                                                          */
@@ -67,12 +70,15 @@ const DEFAULTS = {
   autoUpdate: true,     // cek pembaruan Chromium/Electron otomatis (saat mulai & tiap 12 jam)
   lang: 'id',           // bahasa situs (Accept-Language) & bahasa menu Chromium (berlaku penuh setelah restart)
   notifMute: false,     // bisukan semua notifikasi situs
-  sleepMin: 15,         // tab latar belakang tidur setelah N menit (0 = mati)
+  sleepMin: 5,          // tab latar belakang tidur setelah N menit (0 = mati)
   noSleep: [],          // situs yang tidak pernah ditidurkan
   askPerms: true,       // tanya dulu sebelum situs memakai kamera/mikrofon/lokasi/notifikasi
   unlock: true,         // izinkan salin teks & klik kanan walau situs melarang
   shieldOff: [],        // situs yang dikecualikan dari perisai
   shield: true,         // blokir iklan/pelacak/popup, upgrade https, konfirmasi file program
+  forceMenu: true,      // paksa menu klik kanan di situs yang memblokirnya (kecuali aplikasi web)
+  videoDl: true,        // tombol unduh video mengambang di atas video yang diputar
+  vdlPos: { fx: 0.92, fy: 0.14 },   // posisi tombol (pecahan 0..1 dari area halaman), bisa digeser
   defaultAsked: false,  // pop-up "jadikan browser default" sudah pernah ditampilkan (sekali saja)
 };
 
@@ -116,7 +122,10 @@ function sanitize(s) {
   if (['id', 'en-US'].includes(s.lang)) o.lang = s.lang;
   o.autoUpdate = s.autoUpdate !== false;
   o.defaultAsked = s.defaultAsked === true;
-  o.sleepMin = [0, 5, 15, 30, 60].includes(s.sleepMin) ? s.sleepMin : 15;
+  o.videoDl = s.videoDl !== false;
+  o.forceMenu = s.forceMenu !== false;
+  { const p = s.vdlPos || {}, c = (n, d) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : d); o.vdlPos = { fx: c(p.fx, 0.92), fy: c(p.fy, 0.14) }; }
+  o.sleepMin = [0, 5, 15, 30, 60].includes(s.sleepMin) ? s.sleepMin : 5;
   o.noSleep = (Array.isArray(s.noSleep) ? s.noSleep : []).filter((h) => typeof h === 'string' && /^[a-z0-9.-]{3,100}$/i.test(h)).slice(0, 100);
   if (Object.keys(DNS_SERVERS).includes(s.dns)) o.dns = s.dns;
   o.shieldOff = (Array.isArray(s.shieldOff) ? s.shieldOff : []).filter((h) => typeof h === 'string' && /^[a-z0-9.-]{3,100}$/i.test(h)).slice(0, 100);
@@ -230,6 +239,11 @@ let activeId = null;
 let nextId = 1;
 let fsTab = null;
 let railSize = { w: 0, h: 0 };
+// Split: halaman kiri = tab aktif, halaman kanan = tab lain (opsional ukuran HP) dengan pembatas yang bisa digeser
+let divV = null, split = null;            // split = { id, frac, divX }
+const SPLIT_GAP = 8, PHONE_W = 390;
+const phoneWc = new Set();
+const mobileUA = () => `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Mobile Safari/537.36`;
 let railPanel = false;          // panel Pengaturan/Unduhan terbuka: view rail boleh setinggi halaman
 let favsSize = { w: 0, h: 0 };
 let favsMode = 'closed';        // closed | menu | add
@@ -352,6 +366,7 @@ function broadcast() {
     locked,
     downloads: dl.list(),
     isDefault: defaultState,
+    split: split ? { id: split.id, phone: !!(tabs.get(split.id) || {}).phone } : null,
   };
   for (const v of views()) v.webContents.send('state', state);
 }
@@ -371,7 +386,23 @@ function layout() {
   favs.setVisible(!full && !locked && favsMode === 'add');
 
   const t = activeTab();
-  if (t && t.view) t.view.setBounds({ x: 0, y: full ? 0 : TOP_H, width: w, height: full ? h : avail });
+  const st = split && !full ? tabs.get(split.id) : null;
+  const sp = st && st.view && st !== t ? st : null;
+  let lw = w;
+  if (sp) {
+    const rw = Math.round(Math.max(Math.min(200, w / 3), Math.min(split.frac * w, w - Math.min(320, w / 2) - SPLIT_GAP)));
+    split.frac = rw / w;
+    lw = w - rw - SPLIT_GAP;
+    split.divX = lw;
+    divV.setBounds({ x: lw, y: TOP_H, width: SPLIT_GAP, height: avail });
+    sp.view.setBounds({ x: lw + SPLIT_GAP, y: TOP_H, width: rw, height: avail });
+    if (sp.phone) {
+      const k = rw + 'x' + avail;
+      if (sp.emu !== k) { sp.emu = k; try { sp.view.webContents.enableDeviceEmulation({ screenPosition: 'mobile', screenSize: { width: rw, height: avail }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, viewSize: { width: rw, height: avail }, scale: 1 }); } catch { /* abaikan */ } }
+    }
+  }
+  if (divV) divV.setVisible(!!sp);
+  if (t && t.view) t.view.setBounds({ x: 0, y: full ? 0 : TOP_H, width: lw, height: full ? h : avail });
   ui.setBounds({ x: 0, y: 0, width: w, height: locked ? h : Math.min(h, Math.max(TOP_H, uiH)) });
 
   if (avail !== lastAvail && rail && !rail.webContents.isDestroyed()) { lastAvail = avail; rail.webContents.send('rail:avail', avail); }
@@ -390,6 +421,9 @@ function layout() {
 }
 
 function front() {
+  const st = split && tabs.get(split.id);
+  if (st && st.view) win.contentView.addChildView(st.view);
+  if (divV) win.contentView.addChildView(divV);
   for (const v of views()) win.contentView.addChildView(v);   // UI selalu di atas halaman
 }
 
@@ -400,12 +434,17 @@ function peekRail() {
   if (rail && !rail.webContents.isDestroyed()) rail.webContents.send('peek');
 }
 
-function createTab(url, { background = false, popup = false } = {}) {
+function createTab(url, { background = false, popup = false, phone = false, lazy = false } = {}) {
   if (locked) return null;
   const id = nextId++;
-  const tab = { id, view: null, lastActive: Date.now(), sleeping: false, firstUrl: url || '', openerUrl: (activeTab() && activeTab().url) || '', title: 'Tab baru', favicon: '', url: url || '', loading: false, gesture: 0, popup, born: Date.now() };
+  const tab = { id, view: null, lastActive: Date.now(), sleeping: false, firstUrl: url || '', openerUrl: (activeTab() && activeTab().url) || '', title: 'Tab baru', favicon: '', url: url || '', loading: false, gesture: 0, popup, born: Date.now(), phone, emu: '' };
   tabs.set(id, tab);
   order.push(id);
+  if (lazy && isHttp(url)) {   // dipulihkan dalam keadaan tidur: tidak memakai RAM sampai tabnya dibuka
+    tab.sleeping = true; tab.title = hostOfUrl(url) || tab.title;
+    push();
+    return tab;
+  }
   buildView(tab);
   tab.view.webContents.loadURL(url || settings.newTabUrl).catch(() => {});
   if (background) push(); else activate(id);
@@ -420,7 +459,42 @@ function buildView(tab) {
   view.setBackgroundColor('#ffffff');
   try { view.webContents.setWebRTCIPHandlingPolicy('default_public_interface_only'); } catch { /* abaikan */ }
   tab.view = view;
+  if (tab.phone) { phoneWc.add(view.webContents.id); view.webContents.setUserAgent(mobileUA()); }
   wireTab(tab);
+}
+function setPhone(t, on) {
+  if (!t || !!t.phone === on) return;
+  t.phone = on; t.emu = '';
+  if (!t.view) return;
+  const wc = t.view.webContents;
+  if (on) { phoneWc.add(wc.id); wc.setUserAgent(mobileUA()); return; }
+  phoneWc.delete(wc.id);
+  wc.setUserAgent(cleanUA());
+  try { wc.disableDeviceEmulation(); } catch { /* abaikan */ }
+  if (isHttp(t.url)) wc.reload();
+}
+function openSplit(url, phone) {
+  if (locked || fsTab !== null || !win) return;
+  const [w] = win.getContentSize();
+  let st = split && tabs.get(split.id);
+  if (!st || st === activeTab()) {
+    st = createTab(url || settings.newTabUrl, { background: true, phone });
+    split = { id: st.id, frac: phone ? (PHONE_W + SPLIT_GAP) / w : 0.5, divX: 0 };
+  } else {
+    wake(st);
+    setPhone(st, phone);
+    if (url) st.view.webContents.loadURL(url).catch(() => {});
+    if (phone) split.frac = (PHONE_W + SPLIT_GAP) / w;
+  }
+  front(); layout(); push();
+}
+function endSplit() {
+  if (!split) return;
+  const st = tabs.get(split.id);
+  split = null;
+  if (st) { setPhone(st, false); if (st.view) { try { win.contentView.removeChildView(st.view); } catch { /* abaikan */ } } }
+  if (divV) divV.setVisible(false);
+  layout(); push();
 }
 // Tab tidur: halaman dibuang dari memori, entri tab tetap ada dan dimuat ulang saat dibuka.
 function wake(tab) {
@@ -440,7 +514,7 @@ function sleepTab(t) {
 }
 const hostMatch = (h, x) => h === x || h.endsWith('.' + x);
 function canSleep(t, now) {
-  if (!t.view || t.id === activeId || t.view.webContents.isDestroyed()) return false;
+  if (!t.view || t.id === activeId || t.view.webContents.isDestroyed() || (split && split.id === t.id)) return false;
   if (now - (t.lastActive || 0) < settings.sleepMin * 60000) return false;
   const wc = t.view.webContents;
   if (!isHttp(t.url) || t.loading || wc.isLoading() || wc.isCurrentlyAudible() || wc.isDevToolsOpened()) return false;
@@ -569,6 +643,8 @@ function wireTab(tab) {
     }
   });
 
+  wc.on('did-stop-loading', () => { const u = hintRetryWc.get(wc.id); if (u) { hintRetryWc.delete(wc.id); if (!wc.isDestroyed() && wc.getURL() === u) wc.reload(); } });
+  wc.on('did-start-navigation', (ev) => { if (ev.isMainFrame && !ev.isSameDocument) { const v = vm.get(wc.id); if (v) { clearTimeout(v.t); vm.delete(wc.id); } cfChallenge.delete(wc.id); try { wc.mainFrame.send('vdl:list', []); } catch { /* abaikan */ } } });
   wc.on('enter-html-full-screen', () => { if (tab.id === activeId) { fsTab = tab.id; win.setFullScreen(true); layout(); } });
   wc.on('leave-html-full-screen', () => { if (fsTab === tab.id) { fsTab = null; win.setFullScreen(false); layout(); } });
   wc.on('before-input-event', onKey);
@@ -579,6 +655,21 @@ function wireTab(tab) {
       items.push(
         { label: 'Buka tautan di tab baru', click: () => createTab(p.linkURL) },
         { label: 'Salin alamat tautan', click: () => clipboard.writeText(p.linkURL) },
+        { type: 'separator' },
+      );
+    }
+    const cv = tab.ctxVideo && Date.now() - tab.ctxVideo.at < 2000 ? tab.ctxVideo : null;
+    tab.ctxVideo = null;
+    const vsrc = cv ? cv.src : (p.mediaType === 'video' ? p.srcURL : '');
+    if (vsrc && settings.videoDl !== false) {
+      const saveVideo = () => {
+        try { if (cv && cv.frame && !cv.frame.detached) return cv.frame.send('vdl:save'); } catch { /* lanjut ke unduh langsung */ }
+        if (isHttp(vsrc)) { try { wc.downloadURL(vsrc, { headers: cv && cv.page ? { Referer: cv.page } : {} }); } catch { wc.downloadURL(vsrc); } }
+      };
+      items.push(
+        { label: 'Simpan video sebagai...', click: saveVideo },
+        { label: 'Salin alamat video', enabled: isHttp(vsrc), click: () => clipboard.writeText(vsrc) },
+        { label: 'Buka video di tab baru', enabled: isHttp(vsrc), click: () => createTab(vsrc) },
         { type: 'separator' },
       );
     }
@@ -608,6 +699,7 @@ function wireTab(tab) {
 function activate(id) {
   const t = tabs.get(id);
   if (!t) return;
+  if (split && split.id === id) endSplit();   // tab panel kanan dipilih: jadikan tab utama
   const prev = tabs.get(activeId);
   if (prev && prev !== t) { prev.lastActive = Date.now(); if (prev.view) win.contentView.removeChildView(prev.view); }
   wake(t);
@@ -633,6 +725,7 @@ function closeTab(id) {
       if (n >= 3 && shield.learn(h)) noteBlock('dipelajari', h);
     }
   }
+  if (split && split.id === id) { split = null; if (divV) divV.setVisible(false); }
   if (t.view) dropPerms(t.view.webContents);
   const idx = order.indexOf(id);
   order.splice(idx, 1);
@@ -689,6 +782,22 @@ async function takeShot() {
     if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('shot:done');
   } catch { /* abaikan */ }
 }
+ipcMain.on('split:toggle', (e) => { if (viewOf(e) === 'ui') { if (split) endSplit(); else openSplit(null, false); } });
+ipcMain.on('split:close', (e) => {   // klik kanan pada pembatas: tutup panel kanan sekaligus tab-nya
+  if (!divV || e.sender !== divV.webContents || !split) return;
+  const id = split.id;
+  closeTab(id);
+  if (split) endSplit();
+  layout(); push();
+});
+ipcMain.on('split:drag', (e, sx) => {
+  if (!divV || e.sender !== divV.webContents || !split || !win || !Number.isFinite(sx)) return;
+  const [w] = win.getContentSize();
+  if (sx === -1) split.frac = 0.5;
+  else split.frac = (w - (sx - win.getContentBounds().x) - SPLIT_GAP / 2) / w;
+  layout();
+});
+ipcMain.on('split:link', (e, url) => { if (senderTab(e) && typeof url === 'string' && url.length < 4000 && isHttp(url)) openSplit(url, true); });
 ipcMain.on('shot:take', (e) => { if (isUi(e)) takeShot(); });
 
 function onKey(e, input) {
@@ -846,6 +955,11 @@ function createWindow() {
   ui = new WebContentsView({ webPreferences: prefs });
   rail = new WebContentsView({ webPreferences: prefs });
   favs = new WebContentsView({ webPreferences: prefs });
+  divV = new WebContentsView({ webPreferences: prefs });
+  divV.setBackgroundColor('#00000000'); divV.setVisible(false);
+  divV.webContents.on('will-navigate', (e) => e.preventDefault());
+  divV.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  divV.webContents.loadFile(path.join(UI_DIR, 'divider.html'));
   for (const v of views()) {
     v.setBackgroundColor('#00000000');
     v.webContents.on('before-input-event', onKey);
@@ -873,7 +987,7 @@ function createWindow() {
       if (fs.existsSync(restoreFlag())) {
         fs.rmSync(restoreFlag(), { force: true });
         const ses = readSession(profiles.active);
-        if (ses.urls.length) { ses.urls.forEach((u) => createTab(u, { background: true })); activate(order[Math.min(ses.active, order.length - 1)]); restored = true; }
+        if (ses.urls.length) { ses.urls.forEach((u, i) => createTab(u, { background: true, lazy: i !== ses.active })); activate(order[Math.min(ses.active, order.length - 1)]); restored = true; }
       }
     } catch { /* abaikan */ }
     if (!restored) createTab(settings.newTabUrl);
@@ -1113,8 +1227,89 @@ const uiOnly = (e) => viewOf(e) === 'ui';
 function sendProfiles() { if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('profiles:data', profiles.publicList()); }
 const reply = (r) => { if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('profile:result', r); };
 const setupped = new Set();
-const cleanUA = () => app.userAgentFallback.replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName()}/\\S+`), '');
-const acceptLang = () => (settings.lang === 'en-US' ? 'en-US,en;q=0.9' : 'id-ID,id;q=0.9,en-US;q=0.6,en;q=0.5');
+const cfChallenge = new Set();
+
+/* ------------------------------------------------------------------ */
+/*  Client Hints (Sec-CH-UA*)                                          */
+/* ------------------------------------------------------------------ */
+/* Electron tidak mengirim header Sec-CH-UA* sama sekali, padahal Chrome/Chromium asli selalu mengirimnya ke setiap situs HTTPS, dan Cloudflare
+   mencocokkannya dengan user-agent + navigator.userAgentData. User-agent berklaim Chrome tanpa header itu = tantangan verifikasi yang tak pernah selesai.
+   Nilainya diambil dari navigator.userAgentData milik mesin Chromium ini sendiri (jujur, sama dengan yang dilihat JavaScript halaman). */
+let uaHints = null, probing = false;
+const hintReq = new Map();      // origin -> Set nama hint (dari header Accept-CH / Critical-CH situs itu)
+const hintRetry = new Set(), hintRetryWc = new Map();
+const hq = (v) => '"' + String(v == null ? '' : v).replace(/["\\]/g, '') + '"';
+const brandList = (l) => (l || []).map((b) => `"${b.brand}";v="${b.version}"`).join(', ');
+function buildHints(p) {
+  const he = p.he || {};
+  const H = {
+    ua: brandList(p.brands), platform: hq(p.platform), he: {
+      'sec-ch-ua-arch': hq(he.architecture), 'sec-ch-ua-bitness': hq(he.bitness), 'sec-ch-ua-model': hq(he.model),
+      'sec-ch-ua-platform-version': hq(he.platformVersion), 'sec-ch-ua-full-version': hq(he.uaFullVersion),
+      'sec-ch-ua-full-version-list': brandList(he.fullVersionList), 'sec-ch-ua-wow64': he.wow64 ? '?1' : '?0',
+      'sec-ch-ua-form-factors': (he.formFactors || ['Desktop']).map((f) => hq(f)).join(', '), 'sec-ch-ua-mobile': p.mobile ? '?1' : '?0', 'sec-ch-ua-platform': hq(p.platform),
+    },
+  };
+  return H;
+}
+function probeUaHints() {
+  return new Promise((resolve) => {
+    let done = false, srv = null, w = null;
+    probing = true;
+    const fin = (v) => {
+      if (done) return; done = true;
+      try { if (srv) srv.close(); } catch { /* abaikan */ }
+      try { if (w && !w.isDestroyed()) w.destroy(); } catch { /* abaikan */ }
+      setTimeout(() => { probing = false; }, 500);
+      resolve(v);
+    };
+    setTimeout(() => fin(null), 4000);
+    srv = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<!doctype html><title>p</title>'); });
+    srv.listen(0, '127.0.0.1', async () => {
+      try {
+        w = new BrowserWindow({ show: false, width: 100, height: 100, webPreferences: { sandbox: true, contextIsolation: true } });
+        await w.loadURL('http://localhost:' + srv.address().port + '/');
+        const v = await w.webContents.executeJavaScript(`(async () => {
+          const u = navigator.userAgentData; if (!u) return null;
+          let he = {};
+          try { he = await u.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion', 'uaFullVersion', 'fullVersionList', 'wow64', 'formFactors']); }
+          catch (e) { try { he = await u.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion', 'uaFullVersion', 'fullVersionList', 'wow64']); } catch (e2) {} }
+          return { brands: u.brands.map((b) => ({ brand: b.brand, version: b.version })), mobile: u.mobile, platform: u.platform, he };
+        })()`);
+        fin(v);
+      } catch { fin(null); }
+    });
+  });
+}
+const originOfUrl = (u) => { try { return new URL(u).origin; } catch { return ''; } };
+function clientHintHeaders(d) {
+  if (!uaHints || !/^https:/i.test(d.url)) return null;
+  const ph = !!(d.webContents && phoneWc.has(d.webContents.id));
+  const o = { 'sec-ch-ua': uaHints.ua, 'sec-ch-ua-mobile': ph ? '?1' : uaHints.he['sec-ch-ua-mobile'], 'sec-ch-ua-platform': ph ? '"Android"' : uaHints.platform };
+  const want = hintReq.get(originOfUrl(d.url));
+  if (want) for (const n of want) if (uaHints.he[n] && !(n in o)) o[n] = uaHints.he[n];
+  return o;
+}
+function noteAcceptCh(d) {
+  const h = d.responseHeaders || {};
+  let accept = '', crit = '';
+  for (const k of Object.keys(h)) { const lk = k.toLowerCase(); if (lk === 'accept-ch') accept = [].concat(h[k]).join(','); else if (lk === 'critical-ch') crit = [].concat(h[k]).join(','); }
+  if (!accept && !crit) return;
+  const o = originOfUrl(d.url); if (!o) return;
+  const set = hintReq.get(o) || new Set();
+  const before = set.size;
+  for (const n of (accept + ',' + crit).split(',')) { const x = n.trim().toLowerCase(); if (x.startsWith('sec-ch-ua')) set.add(x); }
+  hintReq.set(o, set);
+  // Critical-CH: Chrome mengulang permintaan sekali dengan hint yang diminta; lakukan hal yang sama untuk dokumen utama
+  if (crit && d.resourceType === 'mainFrame' && d.method === 'GET' && set.size > before && d.webContents && !hintRetry.has(o)) {
+    hintRetry.add(o); hintRetryWc.set(d.webContents.id, d.url);
+  }
+}
+// Chrome asli mengirim versi yang dipangkas (Chrome/156.0.0.0), bukan versi build penuh; Cloudflare memeriksa konsistensinya dengan Client Hints.
+const cleanUA = () => app.userAgentFallback.replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName()}/\\S+`), '').replace(/(Chrome\/\d+)\.\d+\.\d+\.\d+/, '$1.0.0.0');
+// Electron menambahkan nilai q sendiri: daftar yang sudah memuat ";q=" menghasilkan header cacat ("id;q=0.9;q=0.9") yang ditandai Cloudflare.
+// Satu bahasa polos, sama dengan navigator.languages (dari switch --lang), menghasilkan header yang rapi dan konsisten.
+const acceptLang = () => (settings.lang === 'en-US' ? 'en-US' : 'id');
 function applyLang() { for (const part of setupped) { try { session.fromPartition(part).setUserAgent(cleanUA(), acceptLang()); } catch { /* abaikan */ } } }
 function setupSession(part) {
   if (setupped.has(part)) return;
@@ -1123,10 +1318,12 @@ function setupSession(part) {
   ses.setUserAgent(cleanUA(), acceptLang());
   const mediaPreload = path.join(__dirname, 'preload-media.js');
   const pwPreload = path.join(__dirname, 'preload-pw.js');
+  const vdlPreload = path.join(__dirname, 'preload-video.js');
   if (typeof ses.registerPreloadScript === 'function') {
     ses.registerPreloadScript({ type: 'frame', filePath: mediaPreload });
     ses.registerPreloadScript({ type: 'frame', filePath: pwPreload });
-  } else ses.setPreloads([mediaPreload, pwPreload]);
+    ses.registerPreloadScript({ type: 'frame', filePath: vdlPreload });
+  } else ses.setPreloads([mediaPreload, pwPreload, vdlPreload]);
   const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     if (allowed.has(permission)) return cb(true);
@@ -1159,7 +1356,19 @@ function setupSession(part) {
   });
   ses.setDevicePermissionHandler(() => false);                                    // USB/serial/HID/Bluetooth ditolak
   dl.attach(ses);
-  shield.install(ses, { enabled: (u) => shieldOn(u), onBlock: (u) => noteBlock('permintaan', u), upgrades, httpOk });
+  // Tantangan Cloudflare (header cf-mitigated: challenge): halaman itu tidak boleh dimodifikasi apa pun oleh preload kami.
+  ses.webRequest.onHeadersReceived({ urls: ['https://*/*', 'http://*/*'] }, (d, cb) => {
+    try {
+      noteAcceptCh(d);
+      noteMedia(d);
+      if (d.resourceType === 'mainFrame' && d.webContents) {
+        const h = d.responseHeaders || {}, k = Object.keys(h).find((x) => x.toLowerCase() === 'cf-mitigated');
+        if (k && /challenge/i.test(String(h[k]))) cfChallenge.add(d.webContents.id); else cfChallenge.delete(d.webContents.id);
+      }
+    } catch { /* abaikan */ }
+    cb({});
+  });
+  shield.install(ses, { enabled: (u) => shieldOn(u), onBlock: (u) => noteBlock('permintaan', u), upgrades, httpOk, challenge: (wc) => !!wc && cfChallenge.has(wc.id), extraHeaders: clientHintHeaders });
 }
 // Tab dipulihkan HANYA saat berpindah profil: tab profil yang ditinggalkan disimpan, lalu dibuka lagi saat kembali ke profil itu.
 const sessFile = (id) => profiles.file_(id, 'session.json');
@@ -1172,7 +1381,7 @@ function saveSession(id) {
 function readSession(id) {
   try {
     const d = readJsonP(sessFile(id));
-    const urls = (Array.isArray(d.urls) ? d.urls : []).map((u) => u && u.url).filter((u) => typeof u === 'string' && isHttp(u)).slice(0, 25);
+    const urls = (Array.isArray(d.urls) ? d.urls : []).map((u) => u && u.url).filter((u) => typeof u === 'string' && isHttp(u)).slice(0, 300);
     return { urls, active: Number.isInteger(d.active) ? d.active : 0 };
   } catch { return { urls: [], active: 0 }; }
 }
@@ -1192,7 +1401,7 @@ function enterProfile(id, { restore = false } = {}) {
   locked = false; favsMode = 'closed'; uiH = TOP_H;
   const ses = restore ? readSession(id) : { urls: [], active: 0 };
   if (ses.urls.length) {
-    ses.urls.forEach((u) => createTab(u, { background: true }));
+    ses.urls.forEach((u, i) => createTab(u, { background: true, lazy: i !== ses.active }));
     activate(order[Math.min(ses.active, order.length - 1)]);
   } else createTab(settings.newTabUrl);
   layout(); push(); sendProfiles(); repaint();
@@ -1401,13 +1610,16 @@ try { const l = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 's
 // Hemat RAM/jaringan latar: fitur Chromium yang tidak dipakai browser ini dimatikan
 app.commandLine.appendSwitch('disable-features', 'MediaRouter,DialMediaRouteProvider,GlobalMediaControls,WebBluetooth,CalculateNativeWinOcclusion,Translate,OptimizationHints,AutofillServerCommunication,InterestFeedContentSuggestions,PrivacySandboxSettings4,BackForwardCache');
 app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('log-level', '3');   // sembunyikan log error Chromium yang tidak berbahaya di konsol (mis. mojo WidgetHost)
 app.commandLine.appendSwitch('disable-domain-reliability');
 app.commandLine.appendSwitch('no-pings');
 app.commandLine.appendSwitch('disable-breakpad');
 app.commandLine.appendSwitch('disable-sync');
 // mencegah jendela/view "blank" setelah minimize, ditutupi jendela lain, atau saat baru dibuka
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disk-cache-size', String(150 * 1024 * 1024));   // hemat disk & RAM cache
+app.commandLine.appendSwitch('media-cache-size', String(50 * 1024 * 1024));
+app.commandLine.appendSwitch('js-flags', '--max-lazy --optimize-for-size');
 app.commandLine.appendSwitch('disable-background-networking');
 /* ------------------------------------------------------------------ */
 /*  Browser default                                                    */
@@ -1484,6 +1696,209 @@ async function askDefaultBrowser() {
   } catch { /* abaikan */ }
   askingDefault = false;
 }
+/* --- tombol unduh video mengambang (preload-video.js) --- */
+ipcMain.handle('vdl:cfg', (e) => {
+  const t = senderTab(e);
+  if (!t) return null;
+  return { on: settings.videoDl !== false, force: settings.forceMenu !== false && !isWebApp(hostOfUrl(t.url)), fx: settings.vdlPos.fx, fy: settings.vdlPos.fy };
+});
+/* ------------------------------------------------------------------ */
+/*  Detektor video (preload-video.js): daftar video per tab              */
+/* ------------------------------------------------------------------ */
+/* Sumber: (1) elemen <video> yang dilaporkan tiap frame, (2) lalu lintas jaringan (berkas video, manifest HLS/DASH) tanpa mengubah halaman.
+   Video yang diproteksi DRM tetap DITAMPILKAN (terdeteksi) tetapi ditandai tidak bisa diunduh. */
+const vm = new Map();   // wc.id -> { dom: Map(frameKey -> {frame, items, page, title}), net: [...], list: Map(id -> item), t: timer }
+const vmOf = (id) => { let s = vm.get(id); if (!s) { s = { dom: new Map(), net: [], list: new Map(), t: null }; vm.set(id, s); } return s; };
+const tabOfWc = (id) => { for (const t of tabs.values()) if (t.view && !t.view.webContents.isDestroyed() && t.view.webContents.id === id) return t; return null; };
+const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|flv|avi|wmv|3gp|ogv|mp3|m4a|ogg|opus|wav|flac)$/i;
+const SEG_EXT = /\.(ts|m4s|cmfv|cmfa|aac|vtt|webvtt|srt|jpg|jpeg|png|webp|gif)$/i;
+const pathOf = (u) => { try { return new URL(u).pathname; } catch { return String(u).split('?')[0]; } };
+const extOf = (u) => { const m = /\.([a-z0-9]{2,5})$/i.exec(pathOf(u)); return m ? m[1].toLowerCase() : ''; };
+const hash10 = (x) => require('crypto').createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
+
+function noteMedia(d) {
+  if (!d.webContents || d.statusCode >= 400) return;
+  const h = d.responseHeaders || {};
+  const g = (n) => { const k = Object.keys(h).find((x) => x.toLowerCase() === n); return k ? String([].concat(h[k])[0]) : ''; };
+  const ct = g('content-type').toLowerCase().split(';')[0].trim(), url = d.url, p = pathOf(url);
+  let kind = '';
+  if (/mpegurl/.test(ct) || /\.m3u8$/i.test(p)) kind = 'hls';
+  else if (/dash\+xml/.test(ct) || /\.mpd$/i.test(p)) kind = 'dash';
+  else if (/mp2t/.test(ct) || SEG_EXT.test(p)) return;
+  else if (/^video\//.test(ct) || (/^audio\//.test(ct) && (d.resourceType === 'media' || MEDIA_EXT.test(p))) || (/octet-stream/.test(ct) && MEDIA_EXT.test(p))) kind = 'file';
+  if (!kind) return;
+  let size = 0;
+  if (kind === 'file') {
+    size = Number(g('content-length')) || 0;
+    const m = /bytes (\d+)-\d+\/(\d+)/.exec(g('content-range'));
+    if (m) { if (Number(m[1]) > 0) return; size = Number(m[2]); }   // potongan tengah (range) bukan berkas utuh
+    if (size && size < 150 * 1024) return;                           // terlalu kecil: bukan video sungguhan
+  }
+  const s = vmOf(d.webContents.id);
+  const i = s.net.findIndex((x) => x.url === url);
+  const prev = i >= 0 ? s.net.splice(i, 1)[0] : null;
+  const item = { url, kind, size: size || (prev && prev.size) || 0, ct, at: Date.now(), master: prev ? prev.master : undefined };
+  s.net.push(item);
+  while (s.net.length > 24) s.net.shift();
+  if (kind === 'hls' && item.master === undefined) classifyHls(d.webContents, item);   // master playlist atau playlist kualitas tunggal?
+  scheduleList(d.webContents.id);
+}
+async function classifyHls(wc, item) {
+  item.master = null;
+  try {
+    const r = await wc.session.fetch(item.url, { headers: wc.getURL() ? { Referer: wc.getURL() } : {} });
+    const text = (await r.text()).slice(0, 200000);
+    item.master = /#EXT-X-STREAM-INF/.test(text);
+  } catch { item.master = null; }
+  if (!wc.isDestroyed()) scheduleList(wc.id);
+}
+const latestManifest = (s) => {
+  const l = s.net.filter((x) => x.kind === 'hls' || x.kind === 'dash');
+  return [...l].reverse().find((x) => x.master === true || x.kind === 'dash') || l[l.length - 1] || null;
+};
+function niceTitle(url, fallback) {
+  try {
+    const f = decodeURIComponent(pathOf(url).split('/').pop() || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').trim();
+    if (f.length >= 4 && !/^[0-9a-f-]{16,}$/i.test(f) && !/^\d+$/.test(f)) return f.slice(0, 90);
+  } catch { /* abaikan */ }
+  return String(fallback || '').trim().slice(0, 90) || 'Video';
+}
+function buildList(wcId) {
+  const s = vm.get(wcId);
+  if (!s) return [];
+  const t = tabOfWc(wcId), pageTitle = (t && t.title) || '', pageUrl = (t && t.url) || '';
+  const out = [], used = new Set();
+  const man = latestManifest(s);
+  const add = (o) => {
+    const key = o.url || (o.fk + o.dk);
+    if (used.has(key)) return; used.add(key);
+    o.id = hash10(o.kind + '|' + o.url + '|' + (o.fk || '') + '|' + (o.dk || ''));
+    out.push(o);
+  };
+  for (const [fk, f] of s.dom) {
+    if (f.frame && f.frame.detached) { s.dom.delete(fk); continue; }
+    for (const d of f.items) {
+      const src = d.src || '';
+      let kind = 'unknown', url = '';
+      if (/^https?:\/\//i.test(src)) { url = src; kind = /\.m3u8$/i.test(pathOf(src)) ? 'hls' : /\.mpd$/i.test(pathOf(src)) ? 'dash' : 'file'; }
+      else if (/^blob:/i.test(src)) { if (man) { kind = man.kind; url = man.url; } else kind = 'blob'; }
+      if (d.drm) kind = 'drm';
+      const n = url && s.net.find((x) => x.url === url);
+      add({ kind, url, w: d.w, h: d.h, dur: d.dur, size: (n && n.size) || 0, ext: extOf(url), title: kind === 'file' ? niceTitle(url, f.title || pageTitle) : (f.title || pageTitle || 'Video').slice(0, 90), fk, dk: d.k, frame: f.frame, page: f.page || pageUrl });
+    }
+  }
+  const hasDomStream = out.some((o) => o.kind === 'hls' || o.kind === 'dash');
+  const nets = s.net.filter((x) => !used.has(x.url));
+  const masters = nets.filter((x) => x.kind === 'hls' && x.master === true);
+  for (const n of nets) {
+    if (n.kind === 'hls' && !n.master && (masters.length || hasDomStream)) continue;   // playlist varian: cukup yang master
+    if (n.kind === 'hls' && n.master === null && n !== man) continue;
+    add({ kind: n.kind, url: n.url, size: n.size, ext: extOf(n.url), title: n.kind === 'file' ? niceTitle(n.url, pageTitle) : (pageTitle || 'Video').slice(0, 90), page: pageUrl, frame: null });
+  }
+  return out.slice(0, 30);
+}
+function scheduleList(wcId) {
+  const s = vmOf(wcId);
+  if (s.t) return;
+  s.t = setTimeout(() => {
+    s.t = null;
+    const t = tabOfWc(wcId);
+    if (!t) { vm.delete(wcId); return; }
+    const list = settings.videoDl === false ? [] : buildList(wcId);
+    s.list = new Map(list.map((x) => [x.id, x]));
+    const pub = list.map(({ id, kind, title, ext, w, h, dur, size }) => ({ id, kind, title, ext, w: w || 0, h: h || 0, dur: dur || 0, size: size || 0 }));
+    try { t.view.webContents.mainFrame.send('vdl:list', pub); } catch { /* frame belum siap */ }
+  }, 250);
+}
+ipcMain.on('vdl:dom', (e, d) => {
+  const t = senderTab(e);
+  if (!t || !d || !Array.isArray(d.items) || !e.senderFrame) return;
+  const s = vmOf(e.sender.id), fk = e.senderFrame.processId + '-' + e.senderFrame.routingId;
+  const num = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1e7, v)) : 0);
+  const items = d.items.slice(0, 12).filter((x) => x && typeof x === 'object').map((x) => ({ k: String(x.k || '').slice(0, 20), src: typeof x.src === 'string' ? x.src.slice(0, 3000) : '', w: num(x.w), h: num(x.h), dur: num(x.dur), drm: x.drm === true, playing: x.playing === true }));
+  if (items.length) s.dom.set(fk, { frame: e.senderFrame, items, page: typeof d.page === 'string' ? d.page.slice(0, 2000) : '', title: typeof d.title === 'string' ? d.title.slice(0, 200) : '' });
+  else s.dom.delete(fk);
+  scheduleList(e.sender.id);
+});
+ipcMain.on('vdl:say', (e, m) => { const t = senderTab(e); if (t && typeof m === 'string') { try { e.sender.mainFrame.send('vdl:toast', m.slice(0, 220)); } catch { /* abaikan */ } } });
+
+/* --- unduh streaming HLS/DASH --- */
+const streamJobs = new Set();
+async function runStream(wc, { url, page, title, pick }, { progress, say }) {
+  const key = url + '#' + (pick || 0);
+  if (streamJobs.has(key)) { say('Unduhan streaming ini sedang berjalan.'); return false; }
+  streamJobs.add(key);
+  const dir = app.getPath('downloads');
+  const name = safeName(String(title || '').trim() || hostOfUrl(String(page || url)) || 'video').slice(0, 80);
+  let last = 0;
+  try {
+    const files = await streamdl.downloadStream(wc.session, url, {
+      referer: typeof page === 'string' && isHttp(page) ? page : undefined, pick,
+      target: (tag, ext) => uniquePath(dir, name + tag + ext),
+      progress: (p) => { const now = Date.now(); if (now - last > 1200) { last = now; progress('Mengunduh streaming… ' + Math.round(p * 100) + '%'); } },
+    });
+    say('Selesai: ' + files.map((f) => path.basename(f)).join(', ') + ' (folder Unduhan)');
+    progress('Selesai: ' + files.map((f) => path.basename(f)).join(', '));
+    try { shell.showItemInFolder(files[0]); } catch { /* abaikan */ }
+    return true;
+  } catch (err) {
+    const m = 'Gagal: ' + (err && err.user ? err.message : 'streaming ini tidak bisa diunduh.');
+    say(m); progress(m);
+    return false;
+  } finally { streamJobs.delete(key); }
+}
+ipcMain.on('vdl:stream', (e, d) => {   // dari menu klik kanan / elemen blob: alamat manifest dicari dari lalu lintas jaringan
+  const t = senderTab(e);
+  if (!t || settings.videoDl === false || !d) return;
+  const wc = e.sender, say = (m) => { try { wc.mainFrame.send('vdl:toast', m); } catch { /* abaikan */ } };
+  let url = typeof d.url === 'string' && /^https?:\/\//i.test(d.url) && /\.(m3u8|mpd)(\?|#|$)/i.test(d.url) ? d.url : '';
+  if (!url) { const m = latestManifest(vmOf(wc.id)); url = m ? m.url : ''; }
+  if (!url) return say('Alamat streaming video ini tidak ditemukan. Putar videonya beberapa detik dulu, lalu coba lagi.');
+  runStream(wc, { url, page: d.page, title: d.title, pick: 0 }, { progress: say, say });
+});
+ipcMain.handle('vdl:q', async (e, id) => {
+  const t = senderTab(e), s = t && vm.get(e.sender.id), it = s && s.list.get(String(id));
+  if (!it || (it.kind !== 'hls' && it.kind !== 'dash') || !it.url) return [];
+  try { return await Promise.race([streamdl.listQualities(e.sender.session, it.url, isHttp(it.page) ? it.page : undefined), new Promise((_r, rej) => setTimeout(() => rej(new Error('t')), 8000))]); } catch { return []; }
+});
+ipcMain.on('vdl:dl', async (e, d) => {
+  const t = senderTab(e);
+  if (!t || !d || e.senderFrame !== e.sender.mainFrame) return;
+  const wc = e.sender, s = vm.get(wc.id), it = s && s.list.get(String(d.id));
+  const top = wc.mainFrame;
+  const prog = (text, done) => { try { top.send('vdl:prog', { id: String(d.id), text, done: !!done }); } catch { /* abaikan */ } };
+  const say = (m) => { try { top.send('vdl:toast', m); } catch { /* abaikan */ } };
+  if (!it) return prog('', true);
+  if (it.kind === 'drm') { say('Video ini diproteksi DRM: terdeteksi, tetapi tidak bisa diunduh.'); return prog('', true); }
+  if (it.kind === 'file') {
+    try { wc.downloadURL(it.url, { headers: isHttp(it.page) ? { Referer: it.page } : {} }); } catch { try { wc.downloadURL(it.url); } catch { /* abaikan */ } }
+    say('Mengunduh… lihat daftar Unduhan.');
+    return prog('Dikirim ke daftar Unduhan', true);
+  }
+  if (it.kind === 'hls' || it.kind === 'dash') {
+    await runStream(wc, { url: it.url, page: it.page, title: it.title, pick: Number(d.q) || 0 }, { progress: (p) => prog(p), say });
+    return prog(undefined, true);
+  }
+  // blob / tidak dikenal: minta frame pemiliknya mencoba (berkas blob utuh, atau manifest dari lalu lintas jaringan)
+  try { if (it.frame && !it.frame.detached) it.frame.send('vdl:save', it.dk); else say('Video ini sudah tidak ada di halaman.'); } catch { say('Video ini sudah tidak ada di halaman.'); }
+  prog('Dicoba…', true);
+});
+ipcMain.on('gb:cfchallenge', (e) => { e.returnValue = cfChallenge.has(e.sender.id); });
+ipcMain.on('vdl:ctx', (e, d) => {
+  const t = senderTab(e);
+  if (!t || !d || typeof d.src !== 'string') return;
+  t.ctxVideo = { src: d.src.slice(0, 4000), page: typeof d.page === 'string' ? d.page.slice(0, 2000) : '', frame: e.senderFrame || null, at: Date.now() };
+});
+ipcMain.on('vdl:pos', (e, p) => {
+  if (!senderTab(e) || !p || !Number.isFinite(p.fx) || !Number.isFinite(p.fy)) return;
+  updateSettings({ vdlPos: { fx: p.fx, fy: p.fy } });
+});
+ipcMain.on('vdl:get', (e, d) => {
+  if (!senderTab(e) || settings.videoDl === false || !d || typeof d.url !== 'string' || !/^https?:\/\//i.test(d.url) || d.url.length > 4000) return;
+  const headers = {};
+  if (typeof d.page === 'string' && /^https?:\/\//i.test(d.page)) headers.Referer = d.page.slice(0, 2000);
+  try { e.sender.downloadURL(d.url, { headers }); } catch { try { e.sender.downloadURL(d.url); } catch { /* abaikan */ } }
+});
 ipcMain.on('default:set', (e) => { if (isUi(e)) makeDefaultBrowser(); });
 
 if (!app.requestSingleInstanceLock()) {
@@ -1495,8 +1910,10 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('open-url', (e, url) => { e.preventDefault(); openFromOs(url); });   // macOS
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    try { const p = await probeUaHints(); if (p && p.brands) uaHints = buildHints(p); } catch { /* tanpa client hints */ }
     loadSettings();
+    passwords.warm().then(() => push());   // status penyimpanan sandi aman (safeStorage async)
     setInterval(sweepSleep, 60000);
     initAppUpdater();
     setTimeout(() => { if (settings.autoUpdate) checkAppUpdate(); }, 8000);
@@ -1524,5 +1941,5 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(askDefaultBrowser, 2500);
   });
 
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => { if (!probing) app.quit(); });
 }
