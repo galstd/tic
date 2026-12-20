@@ -81,6 +81,9 @@ Portable builds do not update themselves.
 
 ## Changelog
 
+**v1.1.0**
+- Perbaikan: `streamdl.js` dan `preload-video.js` ikut dikemas ke installer (sebelumnya hilang sehingga muncul error JS saat start).
+
 **v1.0.9**
 - **Split view**: tombol split di samping screenshot membagi layar 50:50. Ctrl+klik kanan pada tautan membukanya di panel kanan berukuran HP (UA & viewport mobile). Pembatas bisa digeser, klik ganda untuk 50:50.
 - Hemat RAM: tab latar tidur setelah 5 menit (bawaan), sesi dipulihkan dalam keadaan tidur (100 tab tidak memuat 100 halaman), cache lebih kecil, throttling tab latar aktif.
