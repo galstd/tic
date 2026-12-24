@@ -32,6 +32,16 @@ jobs:
           fi
       - name: Pasang dependensi
         run: npm install
+      # Rilis dibuat lebih dulu supaya electron-builder tidak membuatnya dua kali secara bersamaan
+      - name: Siapkan rilis
+        if: steps.bump.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --title "${v#v}" --notes "Tic ${v#v}" --target "$GITHUB_SHA"
+
       - name: Build & rilis
         if: steps.bump.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
