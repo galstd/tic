@@ -85,6 +85,8 @@
 .edge-on #edge{opacity:1}
 .pwr{display:flex;align-items:center;gap:8px}.pwr .grow{min-width:0}.pwr b{display:block;word-break:break-all}.pwr .sub{margin-top:1px;word-break:break-all}
 .item.sleeping .ic{opacity:.4;filter:grayscale(1)}
+#driveBtn[hidden]{display:none}
+#driveBtn{opacity:.55}#driveBtn.active{opacity:1;color:#f0c6e4}#driveBtn.active svg{fill:currentColor}
 .stabs{display:flex;gap:2px;padding:3px;border-radius:11px;background:rgba(0,0,0,.25);margin-bottom:10px}
 .stabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;border-radius:8px;font-size:10.5px;opacity:.6;transition:background .2s,opacity .2s}
 .stabs button:hover{opacity:.9}
@@ -126,6 +128,7 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
   <div id="pill">
     <button class="item" id="gear" aria-label="Pengaturan"></button>
     <button class="item" id="dlBtn" aria-label="Unduhan"><span class="ic"></span><span class="badge"></span></button>
+    <button class="item" id="driveBtn" aria-label="TicDrive"></button>
     <button class="item" id="favBtn" aria-label="Favorit"></button>
     <div class="favWrap"><div id="favInner">
       <div id="folders"></div>
@@ -165,6 +168,7 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
       <div class="card">
         <div class="row"><span class="grow">Detektor video<div class="sub">Tab di kanan saat ada video</div></span><button class="tg" id="tgVdl"></button></div>
         <div class="row"><span class="grow">Paksa klik kanan</span><button class="tg" id="tgForce"></button></div></div>
+      <div class="card"><div class="row"><span class="grow">Ikon TicDrive<div class="sub">Tampilkan cloud di bar samping</div></span><button class="tg" id="tgDrive"></button></div></div>
       <div class="lbl">Tidurkan tab latar belakang</div>
       <div class="seg" id="segSleep"><button data-v="0">Mati</button><button data-v="5">5 mnt</button><button data-v="15">15 mnt</button><button data-v="30">30 mnt</button><button data-v="60">60 mnt</button></div>
       <div class="card"><div class="row"><span class="grow" id="sleepLbl">Jangan tidurkan situs ini</span><button class="tg" id="tgSleep"></button></div><div class="sub" id="sleepList"></div></div>
@@ -221,6 +225,7 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
       <div class="kb"><span>Sembunyikan tab</span><kbd>Ctrl+B</kbd></div>
       <div class="kb"><span>Screenshot halaman</span><kbd>Ctrl+Shift+S</kbd></div>
       <div class="kb"><span>Pengaturan</span><kbd>Ctrl+,</kbd></div>
+      <div class="kb"><span>Unduhan</span><kbd>Ctrl+J</kbd></div>
           </section>
 
     <section class="pg" data-p="sandi">
@@ -270,7 +275,7 @@ let hideTimer, collapseTimer, tipTimer, lastSize = '';
 const els = new Map();
 const favInner = $('#favInner'), foldersEl = $('#folders'), favPanel = $('#favPanel'), favIn = $('#favIn');
 const favHidden = () => !state || state.settings.favMode === 'hidden';
-const bodyH = () => 58 + (favHidden() ? 0 : 26) + (favMounted ? favInner.scrollHeight : 0) + (tabsMounted ? inner.scrollHeight : 0);
+const bodyH = () => 58 + ($('#driveBtn').hidden ? 0 : 26) + (favHidden() ? 0 : 26) + (favMounted ? favInner.scrollHeight : 0) + (tabsMounted ? inner.scrollHeight : 0);
 
 /* ---------- ukuran area view -> main ---------- */
 function reportSize() {
@@ -472,9 +477,15 @@ function closePanel() {
 const toggleP = (el) => (panelOpen && curPanel === el ? closePanel() : openPanel(el));
 $('#gear').addEventListener('click', () => toggleP(panel));
 $('#dlBtn').addEventListener('click', () => toggleP(dlPanel));
+$('#driveBtn').innerHTML = UI.icon('cloud');
+$('#driveBtn').addEventListener('click', () => { if (panelOpen) closePanel(); host.send('drive:toggle'); });
+$('#driveBtn').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'TicDrive'));
+$('#driveBtn').addEventListener('mouseleave', () => hideTip());
 $('#dlBtn').addEventListener('mouseenter', (e) => showTip(e.currentTarget, 'Unduhan'));
 $('#dlBtn').addEventListener('mouseleave', () => hideTip());
 host.on('panel:toggle', () => toggleP(panel));
+host.on('dl:toggle', () => toggleP(dlPanel));
+$('#tgDrive').onclick = () => set({ driveBtn: !state.settings.driveBtn });
 host.on('dl:show', () => { if (!panelOpen) openPanel(dlPanel, true); else renderDl(); });
 host.on('panel:autoclose', () => { if (autoOpened) closePanel(); });
 dlPanel.addEventListener('mousedown', () => { autoOpened = false; host.send('view:focus'); });
@@ -872,6 +883,9 @@ host.on('state', (s) => {
   renderPw();
   renderFavUi();
   renderDl();
+  $('#driveBtn').hidden = !s.settings.driveBtn;
+  $('#driveBtn').classList.toggle('active', !!s.driveOn);
+  $('#tgDrive').classList.toggle('on', s.settings.driveBtn);
   reportSize();
 });
 host.send('ui:ready');

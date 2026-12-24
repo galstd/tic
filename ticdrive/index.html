@@ -1,0 +1,1164 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Tic Drive</title>
+<link rel="icon" href="/tic-drive.png">
+<style>
+:root{
+  --bg:#100e13;--side:#17131b;--card:#1a171f;--hover:#221d27;--line:#ffffff12;--line2:#ffffff24;
+  --ac:#422f3e;--ac2:#573f52;--edge:#7a5a73;--tint:#d6aecb;--fold:#94708a;
+  --text:#f4eff5;--muted:#9d94a5;--danger:#f0889b;color-scheme:dark
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 "Inter","Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+svg{flex:none}
+[hidden]{display:none!important}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#ffffff1c;border-radius:10px;border:3px solid transparent;background-clip:content-box}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);height:100vh}
+
+aside.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:20px 16px 16px;overflow:hidden;min-height:0}
+.brand{display:flex;align-items:center;gap:11px;font-size:18px;font-weight:700;padding:0 6px 26px}
+.logo{width:42px;height:32px;border-radius:12px;background:var(--ac);border:1px solid var(--edge);display:grid;place-items:center;color:var(--tint);flex:none}
+.brand img{width:46px;height:auto;flex:none}
+.dname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mascot{flex:1;min-height:0;position:relative;margin:14px -20px 0px 20px}
+.mascot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:bottom;pointer-events:none;user-select:none}
+.navi{display:flex;align-items:center;gap:16px;width:100%;padding:12px 16px;border-radius:12px;text-align:left;color:#d8d1dd;margin-bottom:3px}
+.navi:hover{background:var(--hover)}
+.navi.on{background:var(--ac);color:#fff;font-weight:600}
+.navi b{margin-left:auto;font-size:11px;font-weight:600;color:var(--muted)}
+.store{border-top:1px solid var(--line);margin-top:18px;padding:22px 6px 0}
+.store h4{font-weight:500;margin-bottom:16px}
+.sbar{height:9px;border-radius:9px;background:#ffffff14;overflow:hidden}
+.sbar i{display:block;height:100%;width:0;background:var(--edge);border-radius:9px;transition:width .5s}
+.sline{display:flex;justify-content:space-between;gap:8px;margin-top:12px;font-size:13px;color:var(--muted)}
+.sline b{color:var(--text);font-weight:600}
+.studio{border-top:1px solid var(--line);padding:14px 4px 0;display:flex;gap:12px;align-items:center}
+.studio>div:last-child{min-width:0}.studio b{display:block;font-size:12px}.studio small{font-size:10px;color:var(--muted)}
+
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:14px;padding:18px 30px;border-bottom:1px solid var(--line);flex:none}
+.search{flex:1;max-width:760px;height:44px;display:flex;align-items:center;gap:12px;padding:0 14px 0 18px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+.search:focus-within{border-color:var(--edge)}
+.search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text)}
+kbd{font:12px inherit;background:var(--hover);border-radius:7px;padding:3px 8px;white-space:nowrap}
+.top .sp{flex:1}
+.ib{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#d8d1dd;flex:none}
+.ib:hover{background:var(--hover)}
+.ava{width:44px;height:44px;border-radius:50%;background:var(--ac);border:2px solid var(--edge);display:grid;place-items:center;font-weight:700;overflow:hidden;position:relative;flex:none}
+.ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+.body{flex:1;min-height:0;display:flex;position:relative}
+#banner{position:absolute;left:0;right:0;top:0;height:230px;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(#000 50%,transparent),linear-gradient(90deg,transparent 18%,#000 62%);-webkit-mask-composite:source-in;mask-composite:intersect}
+#banner svg,#banner img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.center{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;padding:20px 24px}
+#head{flex:none}
+.row2{flex:1;min-height:0;display:flex;gap:16px}
+.filebox{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:#18151df5;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.scroll{flex:1;min-height:0;overflow:auto;padding:16px 16px 4px}
+.hello{display:flex;gap:20px;align-items:flex-start;margin-bottom:18px}
+.hello>svg{color:var(--tint);margin-top:6px}
+.hello h1{font-size:32px;line-height:1.2}.hello h1 span{color:var(--tint)}
+.hello p{color:#c7bfce;font-size:15px;margin-top:4px}
+.title{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:22px;font-weight:700;margin-bottom:18px;min-height:36px}
+.crumb{padding:2px 8px;border-radius:9px;color:var(--muted);font-weight:600}
+.crumb:hover{background:var(--hover);color:var(--text)}.crumb.last{color:var(--text)}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.bar .sp{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:42px;padding:0 20px;border-radius:12px;background:var(--card);border:1px solid var(--line2);white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--ac);border-color:var(--edge);font-weight:600}
+.btn.primary:hover{background:var(--ac2)}
+.btn.danger{background:#6d2b3b;border-color:#a44c61}
+.btn:disabled{opacity:.3;pointer-events:none}
+.seg{display:flex;border:1px solid var(--line2);border-radius:12px;background:var(--card);overflow:hidden}
+.seg button{width:46px;height:40px;display:grid;place-items:center;color:var(--muted)}
+.seg button.on{background:var(--ac);color:#fff}
+select{background:var(--card);border:1px solid var(--line2);border-radius:12px;height:42px;padding:0 10px;outline:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}
+.chip{padding:5px 13px;border-radius:20px;border:1px solid var(--line);color:var(--muted)}
+.chip.on{background:var(--ac);border-color:var(--edge);color:#fff}
+.h2{display:flex;align-items:center;gap:11px;font-size:16px;font-weight:700;margin:6px 0 16px}
+
+.grid{display:grid;gap:14px;margin-bottom:14px;grid-template-columns:repeat(auto-fill,minmax(166px,1fr))}
+.card{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden;user-select:none;transition:border-color .15s,background .15s}
+.card:hover{background:var(--hover);border-color:var(--line2)}
+.card.sel,tr.row.sel td{background:#422f3e88}
+.card.sel{border-color:var(--edge)}
+.card.dir{padding:14px 16px 12px}
+.card.dir>svg{color:var(--fold);fill:currentColor;margin-bottom:4px;width:44px;height:44px}
+.card .nm{display:block}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;min-width:0}
+small{color:var(--muted);font-size:12px}
+.thumb{position:relative;aspect-ratio:2.2/1.5;background:#221d29;display:grid;place-items:center;overflow:hidden}
+.thumb .ph,.pvbox .ph{color:var(--k)}
+.thumb img,.mini img,.pvbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}
+img.ld{opacity:1!important}
+.play{position:absolute;z-index:2;width:42px;height:42px;border-radius:50%;background:#000a;display:grid;place-items:center;color:#fff}
+.cap{display:flex;align-items:center;gap:11px;padding:11px 36px 12px 13px}
+.cap>svg{color:var(--k)}
+.cap div{display:flex;flex-direction:column;min-width:0}
+.cap small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{position:absolute;right:6px;bottom:14px;width:26px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+.more:hover{background:#ffffff14;color:var(--text)}
+.star{position:absolute;right:9px;top:9px;z-index:3;color:#f3c87a;filter:drop-shadow(0 1px 3px #000)}
+.star svg{fill:currentColor}
+.chk{position:absolute;top:9px;left:9px;width:22px;height:22px;border-radius:50%;border:1.5px solid #fffb;background:#0009;display:grid;place-items:center;opacity:0;z-index:3}
+.card:hover .chk,.sel-any .chk{opacity:1}
+.chk.on{background:var(--ac2);border-color:var(--tint)}
+.chk svg{opacity:0}.chk.on svg{opacity:1}
+
+table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:16px}
+th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:8px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);border-bottom:1px solid var(--line)}
+tr.row{user-select:none}tr.row:hover td{background:var(--hover)}
+.cell{display:flex;align-items:center;gap:12px;color:var(--text);min-width:0}
+.cell .chk{position:static;flex:none;width:19px;height:19px}
+tr.row:hover .chk{opacity:1}
+.mini{position:relative;width:36px;height:36px;border-radius:9px;overflow:hidden;display:grid;place-items:center;color:var(--k);background:#ffffff0d;flex:none}
+
+.acts-list{border-top:1px solid var(--line)}
+.act{display:flex;align-items:center;gap:20px;padding:9px 10px;border-bottom:1px solid var(--line);color:#c7bfce}
+.act svg{color:var(--tint)}.act span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.act b{color:var(--text)}
+.link{color:var(--tint);padding:14px 0;display:inline-flex;gap:8px;align-items:center}
+.note{color:var(--muted);margin:-6px 0 14px}
+
+.pager{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.pn{display:flex;gap:5px;align-items:center}
+.pn button{min-width:34px;height:34px;padding:0 9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+.pn button.on{background:var(--ac);border-color:var(--edge);font-weight:700}
+.pn button:disabled{opacity:.3;pointer-events:none}
+
+.right{width:300px;flex:none;min-height:0;display:flex;flex-direction:column;gap:12px}
+.box{background:#18151df5;border:1px solid var(--line);border-radius:14px;padding:14px 16px;flex:none}
+.box.detail{flex:1;min-height:0;overflow:auto}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns .btn{margin:0;padding:0 8px;gap:6px;font-size:13px}
+.bh{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:10px}.bh button{margin-left:auto;display:grid;place-items:center;color:var(--muted)}
+.pvbox{position:relative;width:100%;height:clamp(110px,22vh,210px);border-radius:10px;overflow:hidden;background:#221d29;display:grid;place-items:center;cursor:pointer;margin-bottom:14px}
+.box h3{font-size:16px;word-break:break-word}
+.meta{border-top:1px solid var(--line);margin:10px 0;padding-top:4px}
+.meta div{display:flex;align-items:center;gap:12px;padding:4px 0;font-size:13px;color:var(--muted)}
+.meta span:last-child{margin-left:auto;color:var(--text);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.box .btn{width:100%;margin-top:8px;min-height:38px;border-radius:20px}
+.qa button{display:flex;align-items:center;gap:14px;width:100%;padding:4px 2px;font-size:13px;text-align:left;border-radius:8px}
+.qa button:hover{background:var(--hover)}.qa button>svg:last-child{margin-left:auto;color:var(--muted)}
+
+.center.drag::after{content:"Lepaskan untuk mengunggah";position:absolute;inset:12px;display:grid;place-items:center;border:2px dashed var(--tint);border-radius:18px;background:#2b1f29ee;font-size:18px;pointer-events:none;z-index:10}
+.drop{outline:2px dashed var(--tint);outline-offset:-2px}
+.empty{display:grid;justify-items:center;gap:8px;padding:60px 20px;text-align:center;color:var(--muted)}
+.empty svg{color:var(--edge)}.empty b{color:var(--text);font-size:17px}
+.skel{height:170px;border-radius:14px;background:#ffffff08}
+
+.selbar{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:4px;padding:7px 12px;border-radius:26px;background:#221c28;border:1px solid var(--line2);box-shadow:0 14px 40px #000c;white-space:nowrap}
+.selbar b{margin-right:8px}.selbar button{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:18px}.selbar button:hover{background:#ffffff14}
+
+dialog{margin:auto;border:1px solid var(--line2);border-radius:20px;background:#19151e;color:var(--text);padding:24px;width:min(440px,92vw)}
+dialog::backdrop{background:#000c}
+dialog h3{font-size:17px;margin-bottom:8px}dialog p{color:var(--muted);margin-bottom:12px;white-space:pre-line}
+.field{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line2);background:#0e0c11;outline:0}
+.dacts{display:flex;flex-direction:row-reverse;gap:8px;margin-top:18px}
+#pv{width:min(1120px,96vw);padding:0;overflow:hidden}
+.pvh{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.pvh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pvh .btn{min-height:36px;padding:0 14px}
+#pvb{display:grid;place-items:center;height:76vh;overflow:auto;background:#060508}
+#pvb>img,#pvb>video{max-width:100%;max-height:76vh}
+#pvb iframe{width:100%;height:76vh;border:0;background:#fff}
+#pvb pre{width:100%;height:100%;padding:20px;white-space:pre-wrap;word-break:break-word;align-self:start;overflow:auto}
+.nopv{display:grid;justify-items:center;gap:12px;color:var(--muted);text-align:center;padding:20px}
+.nopv img{max-width:300px;max-height:36vh;opacity:.5}
+#notif{position:fixed;z-index:45;width:min(360px,94vw);max-height:min(440px,70vh);display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:14px;background:#1d1822;box-shadow:0 18px 50px #000d;overflow:hidden}
+#notif h4{padding:12px 16px;border-bottom:1px solid var(--line)}
+#nlist{overflow:auto;min-height:0}#nlist .acts-list{border:0}#nlist .act{gap:12px;padding:10px 16px;font-size:13px}
+#nlist .kosong{padding:28px;text-align:center;color:var(--muted)}
+#notif .link{padding:10px 16px;border-top:1px solid var(--line)}
+button.ava:hover{border-color:var(--tint)}
+#banner.custom{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+#banner.custom::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#100e13e6,#100e1366 45%,transparent 75%)}
+.menu{position:fixed;z-index:40;min-width:200px;padding:6px;border:1px solid var(--line2);border-radius:14px;background:#1d1822;box-shadow:0 14px 40px #000d}
+.menu button{display:block;width:100%;text-align:left;padding:8px 13px;border-radius:9px}
+.menu button:hover{background:var(--ac)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.toast{position:fixed;left:50%;top:22px;transform:translateX(-50%);padding:11px 18px;border-radius:14px;background:#2b2130;border:1px solid var(--line2);z-index:60}
+.toast.err{background:#4a2230}
+#xfer{position:fixed;right:20px;bottom:20px;width:320px;border:1px solid var(--line2);border-radius:16px;background:#1d1822;box-shadow:0 14px 40px #000d;z-index:30;overflow:hidden}
+.xh{display:flex;justify-content:space-between;padding:10px 14px;font-weight:600;border-bottom:1px solid var(--line)}
+#xl{max-height:34vh;overflow:auto}
+.xr{padding:9px 14px}.xr div{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}
+.xr div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.xr i{display:block;height:4px;margin-top:6px;border-radius:4px;background:#ffffff12;overflow:hidden}
+.xr u{display:block;height:100%;width:0;background:var(--edge)}
+
+@media(max-height:780px){
+  .navi{padding:8px 16px;margin-bottom:1px}.brand{padding-bottom:14px}.store{margin-top:8px;padding-top:12px}.store h4{margin-bottom:8px}.sline{margin-top:7px}
+  .mascot{margin-top:6px}.studio{padding-top:10px}
+  .box.qa{display:none}
+  .pvbox{height:clamp(96px,20vh,160px)}
+}
+@media(max-width:1150px){
+  .right{position:absolute;right:0;top:0;bottom:0;z-index:25;background:var(--bg);padding:14px;box-shadow:-20px 0 40px #000a}
+  .right:not(.picked){display:none}
+}
+@media(max-width:860px){
+  .app{grid-template-columns:64px minmax(0,1fr)}
+  aside.side{padding:14px 8px}.dname,.navi span,.navi b,.store,.studio,.mascot{display:none}.brand{padding:0 0 18px;justify-content:center}
+  .navi{justify-content:center;padding:12px 0}.top{gap:6px;padding:12px}.top .sp{display:none}.ava{width:36px;height:36px}
+  .center{padding:12px}.scroll{padding:12px 10px 4px}.hello h1{font-size:22px}.hello p,.hello>svg{display:none}.bar{gap:8px}.bar .btn{padding:0 12px}
+  .search{min-width:0}.search kbd,.pager>span{display:none}th:nth-child(2),td:nth-child(2),col:nth-child(2){display:none}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><img src="/tic-drive.png" alt=""><span class="dname">Tic Drive</span></div>
+    <nav id="nav"></nav>
+    <div class="store"><h4>Storage</h4><div class="sbar"><i id="sfill"></i></div><div class="sline"><span id="stxt">…</span><b id="spct"></b></div></div>
+    <div class="mascot"></div>
+    <div class="studio"><div class="logo" id="logo2"></div><div><b class="dname">Tic Drive</b><small>Powered by Tic Drive.</small></div></div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <label class="search"><span id="iSearch"></span><input id="q" placeholder="Search files, folders, or anything..." autocomplete="off"><kbd>Ctrl + K</kbd></label>
+      <span class="sp"></span>
+      <button class="ib" id="bBell" title="Recent activity"></button>
+      <button class="ava" id="ava" title="Profil"></button>
+    </header>
+    <div class="body" id="body">
+      <div id="banner"></div>
+      <div class="center" id="center">
+        <div id="head"></div>
+        <div class="row2">
+          <section class="filebox">
+            <div class="scroll" id="scroll"><div id="content"></div></div>
+            <div class="selbar" id="selbar" hidden></div>
+            <div class="pager" id="pager" hidden></div>
+          </section>
+          <aside class="right" id="right" hidden></aside>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<input type="file" id="pick" multiple hidden>
+<input type="file" id="pickDir" webkitdirectory multiple hidden>
+<input type="file" id="pickImg" accept="image/*" hidden>
+<div id="notif" hidden><h4>Recent Activity</h4><div id="nlist"></div><button class="link" data-go="activity">Lihat semua →</button></div>
+<div id="xfer" hidden><div class="xh"><span>Unggahan</span><button id="xclose">✕</button></div><div id="xl"></div></div>
+<div class="menu" id="menu" hidden></div>
+<dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><p id="dx"></p><input class="field" id="di" autocomplete="off" hidden>
+  <div class="dacts"><button class="btn primary" id="dok" value="ok">OK</button><button class="btn" value="cancel" formnovalidate>Batal</button></div></form></dialog>
+<dialog id="pv">
+  <div class="pvh"><b id="pvt"></b><small id="pvn"></small>
+    <button class="btn" id="pvPrev">‹</button><button class="btn" id="pvNext">›</button><button class="btn" id="pvd">Download</button><button class="btn" id="pvx">Close</button></div>
+  <div id="pvb"></div>
+</dialog>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const join = (a, b) => (a === '/' ? '' : a) + '/' + b;
+const parent = p => p.replace(/\/[^/]*$/, '') || '/';
+const cmp = (a, b) => a.localeCompare(b, 'id', {numeric: true, sensitivity: 'base'});
+const ext = n => n.includes('.') ? n.split('.').pop().toLowerCase() : '';
+const svg = (d, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const P = {
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/>',
+  Dokumen: '<path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
+  Teks: '<path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
+  Gambar: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/>',
+  Video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+  Audio: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
+  Arsip: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', down: '<path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', move: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  del: '<path d="M5 7h14"/><path d="M9 7V4h6v3"/><path d="M7 7l1 13h8l1-13"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  star: '<path d="m12 3 2.800 5.700 6.200.900-4.500 4.400 1.100 6.200L12 17.300l-5.600 2.900 1.100-6.200L3 9.600l6.200-.900z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900 7 7M17 17l2.100 2.100M4.900 19.100 7 17M17 7l2.100-2.100"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1-.500-8A6 6 0 0 1 18 9a4.500 4.500 0 0 1-.500 9z"/>', up: '<path d="M12 19V6"/><path d="m6 11 6-6 6 6"/>',
+  dots: '<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"/>', chev: '<path d="m9 6 6 6-6 6"/>', restore: '<path d="M4 10a8 8 0 1 1 1 7"/><path d="M4 4v6h6"/>',
+  spark: '<path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z" fill="currentColor" stroke="none"/>',
+  back: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+  home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  play: '<path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none"/>',
+  cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+  disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
+};
+const KC = {folder:'#f2c27b', Gambar:'#7fd8c3', Video:'#c79bd6', Audio:'#b79cf2', Dokumen:'#8fb8f7', Teks:'#a3dc9b', Arsip:'#f2b47c', file:'#b4aabd'};
+const KN = {folder:'Folder', Gambar:'Gambar', Video:'Video', Audio:'Audio', Dokumen:'Dokumen', Teks:'Teks', Arsip:'Arsip', file:'Lainnya'};
+const CHECK = svg('<path d="m5 12 5 5 9-10" stroke-width="2.8"/>', 12);
+const ico = (k, s) => svg(P[k] || P.file, s);
+const KINDS = {
+  Gambar: 'jpg jpeg png gif webp bmp svg avif ico',
+  Video: 'mp4 mkv webm mov avi m4v wmv flv',
+  Audio: 'mp3 wav ogg flac m4a aac opus',
+  Dokumen: 'pdf doc docx xls xlsx ppt pptx odt ods',
+  Teks: 'txt md json csv log py js html css xml yml yaml ini bat cmd sh',
+  Arsip: 'zip rar 7z tar gz bz2 iso'
+};
+const is = (k, e) => KINDS[k].split(' ').includes(e);
+const kindOf = i => i.dir ? 'folder' : (Object.keys(KINDS).find(k => is(k, ext(i.name))) || 'file');
+const fmt = n => {
+  if (n == null) return '—';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+  while (n >= 1024 && i < 4) { n /= 1024; i++; }
+  return n.toLocaleString('id-ID', {maximumFractionDigits: i ? 1 : 0}) + ' ' + u[i];
+};
+const fdate = t => t ? new Date(t * 1000).toLocaleString('id-ID', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '—';
+const fshort = t => t ? new Date(t * 1000).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'}) : '—';
+
+async function api(url, opt = {}) {
+  let r;
+  try { r = await fetch(url, {...opt, headers: {'X-GAL': '1', ...(opt.headers || {})}}); }
+  catch (e) { throw new Error('Server web GALDRIVE tidak merespons'); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || 'Kesalahan ' + r.status);
+  return j;
+}
+const post = (path, q) => api('/api/' + path + '?' + new URLSearchParams(q), {method: 'POST'});
+const fileURL = (p, inline) => '/api/file?' + new URLSearchParams(inline ? {path: p, inline: 1} : {path: p});
+
+function toast(msg, bad) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (bad ? ' err' : ''); t.textContent = msg;
+  document.body.append(t); setTimeout(() => t.remove(), 3800);
+}
+
+const PAGE = 100, TW = 288, IMG_MAX = 8 * 1048576, MAXJ = 4;
+let cur = '/', items = [], meta = new Map(), sel = new Set(), last = null, page = 0, view = 'grid', thumbMode = 'all';
+const thumbMeta = new Map();
+const updTstSafe = () => updTst();
+let route = {name: 'home'}, data = null, stars = new Set(), sortKey = 'name', typeF = 'all', picked = false, closed = false, userName = 'Tic User';
+try { view = localStorage.getItem('gal-view') === 'list' ? 'list' : 'grid'; userName = localStorage.getItem('gal-name') || userName; } catch (e) {}
+/* ============ CACHE (IndexedDB) ============
+   - thumbnail kecil per file  -> DB "galdrive"
+   - daftar isi folder         -> DB "galdrive-lists" (folder tampil instan, lalu diperbarui di belakang)
+   Tidak ada batas waktu kedaluwarsa. Thumbnail otomatis dibuat ulang hanya jika ukuran/tanggal file berubah. */
+const openDB = (name, store) => new Promise(res => {
+  try {
+    const r = indexedDB.open(name, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(store);
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
+    r.onerror = r.onblocked = () => res(null);
+    setTimeout(() => res(null), 2500);   // jangan sampai macet kalau IndexedDB bermasalah
+  } catch (e) { res(null); }
+});
+const idb = openDB('galdrive2', 't'), ldb = openDB('galdrive-lists', 'l');
+const nap = ms => new Promise(r => setTimeout(() => r(null), ms));
+const kvGet = (dbp, st, k) => Promise.race([dbp.then(db => !db ? null : new Promise(res => {
+  try { const q = db.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); }
+})), nap(1500)]);
+const kvPut = (dbp, st, k, v) => dbp.then(db => { if (db) try { db.transaction(st, 'readwrite').objectStore(st).put(v, k); } catch (e) {} });
+const lcache = new Map();
+
+/* ============ THUMBNAIL ============
+   Thumbnail kecil (WebP ±288px) dibuat sekali lalu disimpan.
+   File asli HANYA diambil saat pratinjau / Unduh.
+   Jika server punya /api/thumb?path=&w= , itu dipakai lebih dulu (paling cepat). */
+let ctl = new AbortController(), srvThumb;
+const mem = new Map(), bad = new Map();
+let thTotal = 0, thDone = 0, thFail = 0, lastErr = '';
+const tkey = (p, i) => p + '|' + i.size + '|' + i.mtime;
+const toBlob = (cv, type, q) => new Promise(r => cv.toBlob(r, type, q));
+
+async function shrink(src, w, h, o = 1) {
+  const s = Math.min(1, TW / Math.max(w, h)), cw = Math.max(1, Math.round(w * s)), ch = Math.max(1, Math.round(h * s));
+  const cv = document.createElement('canvas'), sw = o > 4;
+  cv.width = sw ? ch : cw; cv.height = sw ? cw : ch;
+  const x = cv.getContext('2d');
+  const M = {2: [-1, 0, 0, 1, cw, 0], 3: [-1, 0, 0, -1, cw, ch], 4: [1, 0, 0, -1, 0, ch], 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, ch, 0], 7: [0, -1, -1, 0, ch, cw], 8: [0, -1, 1, 0, 0, cw]}[o];
+  if (M) x.transform(...M);
+  x.drawImage(src, 0, 0, cw, ch);
+  let b = await toBlob(cv, 'image/webp', 0.72);
+  if (!b || b.type !== 'image/webp') b = await toBlob(cv, 'image/jpeg', 0.75);
+  return b;
+}
+
+/* Ambil hanya N byte pertama sebuah file (Range; kalau server mengabaikan Range,
+   stream dibaca sampai N byte lalu koneksi diputus). Jauh lebih cepat daripada unduh penuh. */
+async function head(url, n, sig) {
+  const jc = new AbortController(), ab = () => jc.abort(); sig.addEventListener('abort', ab);
+  try {
+    const r = await fetch(url, {headers: {Range: 'bytes=0-' + (n - 1)}, signal: jc.signal});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (r.status === 206 || !r.body) { const a = new Uint8Array(await r.arrayBuffer()); a.ranged = r.status === 206; return a; }
+    const rd = r.body.getReader(), parts = []; let got = 0;
+    while (got < n) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; }
+    jc.abort();                                       // hentikan sisa unduhan
+    const out = new Uint8Array(Math.min(got, n)); let o = 0;
+    for (const c of parts) { const take = Math.min(c.length, out.length - o); out.set(c.subarray(0, take), o); o += take; if (o >= out.length) break; }
+    out.ranged = false; return out;
+  } finally { sig.removeEventListener('abort', ab); }
+}
+
+/* Foto JPEG dari kamera/HP biasanya menyimpan thumbnail kecil di dalam file (EXIF), di 128 KB pertama. */
+function exifThumb(u) {
+  try {
+    if (u[0] !== 0xFF || u[1] !== 0xD8) return null;
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    let p = 2;
+    while (p + 4 < u.length) {
+      if (u[p] !== 0xFF) return null;
+      const m = u[p + 1], len = dv.getUint16(p + 2);
+      if (m === 0xE1 && dv.getUint32(p + 4) === 0x45786966) {
+        const t = p + 10, le = dv.getUint16(t) === 0x4949;
+        const g16 = o => dv.getUint16(t + o, le), g32 = o => dv.getUint32(t + o, le);
+        const i0 = g32(4); if (!i0) return null;
+        const n0 = g16(i0); let orient = 1;
+        for (let k = 0; k < n0; k++) { const e = i0 + 2 + k * 12; if (g16(e) === 0x112) orient = g16(e + 8); }
+        const i1 = g32(i0 + 2 + n0 * 12); if (!i1) return null;
+        const n1 = g16(i1); let off = 0, size = 0;
+        for (let k = 0; k < n1; k++) { const e = i1 + 2 + k * 12, tag = g16(e); if (tag === 0x201) off = g32(e + 8); if (tag === 0x202) size = g32(e + 8); }
+        if (!off || !size || t + off + size > u.length) return null;
+        return {blob: new Blob([u.subarray(t + off, t + off + size)], {type: 'image/jpeg'}), orient: orient >= 1 && orient <= 8 ? orient : 1};
+      }
+      if (m === 0xDA) return null;
+      p += 2 + len;
+    }
+  } catch (x) {}
+  return null;
+}
+async function imgThumb(p, i, sig) {
+  const e = ext(i.name), u = fileURL(p, true);
+  if (i.size > IMG_MAX && e !== 'svg') throw new Error('gambar besar tanpa thumbnail Telegram');
+  if (e === 'jpg' || e === 'jpeg') {                  // jalur super cepat: ±128 KB saja
+    try {
+      const t = exifThumb(await head(u, 131072, sig));
+      if (t) {
+        const bm = await createImageBitmap(t.blob);
+        const out = await shrink(bm, bm.width, bm.height, t.orient); bm.close && bm.close();
+        if (out) return out;
+      }
+    } catch (x) { if (sig.aborted) throw x; }
+  }
+  const r = await fetch(u, {signal: sig});             // jalur biasa: unduh penuh
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const b = await r.blob();
+  if (b.size !== i.size) throw new Error('HTTP 503 unduhan terpotong');
+  if (e === 'svg') return b.size < 400000 ? b : null;
+  let bm; try { bm = await createImageBitmap(b); } catch (x) { return null; }
+  const out = await shrink(bm, bm.width, bm.height); bm.close && bm.close();
+  return out;
+}
+
+const MIME = {mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm'};
+function hasMoov(b) { for (let k = 4; k + 4 <= b.length; k++) if (b[k] === 0x6D && b[k + 1] === 0x6F && b[k + 2] === 0x6F && b[k + 3] === 0x76) return true; return false; }
+function frameFrom(blob, sig) {                       // ambil 1 frame dari potongan awal video (di memori)
+  return new Promise(res => {
+    const v = document.createElement('video'), url = URL.createObjectURL(blob); let done = false;
+    v.muted = true; v.preload = 'auto'; v.playsInline = true;
+    const fin = b => { if (done) return; done = true; clearTimeout(t); sig.removeEventListener('abort', ab); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(b); };
+    const ab = () => fin(null), t = setTimeout(() => fin(null), 7000);
+    sig.addEventListener('abort', ab);
+    const draw = async () => { if (!v.videoWidth) return fin(null); try { fin(await shrink(v, v.videoWidth, v.videoHeight)); } catch (x) { fin(null); } };
+    v.onerror = () => fin(null);
+    v.onloadeddata = () => {
+      const t1 = Math.min(1, (v.duration || 0) * 0.1);
+      if (isFinite(t1) && t1 > 0.2 && v.buffered.length && v.buffered.end(0) > t1 + 0.3) { v.onseeked = draw; try { v.currentTime = t1; } catch (x) { draw(); } }
+      else draw();
+    };
+    v.src = url;
+  });
+}
+function vidDirect(p, sig) {                          // cara lama: butuh server yang mendukung Range
+  return new Promise(res => {
+    const v = document.createElement('video'); let done = false;
+    v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+    const fin = b => { if (done) return; done = true; clearTimeout(t); sig.removeEventListener('abort', ab); v.removeAttribute('src'); v.load(); res(b); };
+    const ab = () => fin(null), t = setTimeout(() => fin(null), 12000);
+    sig.addEventListener('abort', ab);
+    v.onerror = () => fin(null);
+    v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) * 0.1); } catch (x) { fin(null); } };
+    v.onseeked = async () => { if (!v.videoWidth) return fin(null); try { fin(await shrink(v, v.videoWidth, v.videoHeight)); } catch (x) { fin(null); } };
+    v.src = fileURL(p, true);
+  });
+}
+async function vidThumb(p, i, sig) {
+  const u = fileURL(p, true), e = ext(i.name), mp4 = ['mp4', 'm4v', 'mov'].includes(e), mime = MIME[e] || 'video/mp4';
+  let ranged = false;
+  for (const n of [3 * 1048576, 10 * 1048576]) {      // 3 MB dulu, baru 10 MB kalau perlu
+    const buf = await head(u, n, sig); ranged = !!buf.ranged;
+    if (mp4 && !hasMoov(buf)) break;                  // metadata di akhir file: potongan awal tidak cukup
+    const b = await frameFrom(new Blob([buf], {type: mime}), sig);
+    if (b) return b;
+    if (buf.length < n) return null;
+  }
+  return mp4 && ranged ? vidDirect(p, sig) : null;
+}
+async function makeThumb(p, i, kind, sig) {
+  if (srvThumb !== false) {
+    try {
+      const r = await fetch('/api/thumb?' + new URLSearchParams({path: p, w: TW}), {signal: sig});
+      if (r.ok && (r.headers.get('content-type') || '').startsWith('image/')) { srvThumb = true; conc = Math.max(conc, 6); return await r.blob(); }
+      if (r.status === 204) srvThumb = true;      // endpoint ada, tapi file ini tidak punya thumbnail Telegram -> cara cadangan
+      else if (srvThumb === undefined && (r.status === 404 || r.status === 405 || r.status === 501)) srvThumb = false;
+    } catch (x) { if (sig.aborted) throw x; }
+  }
+  const b = kind === 'Gambar' ? await imgThumb(p, i, sig) : await vidThumb(p, i, sig);
+  if (!b) throw new Error(kind === 'Gambar' ? 'gambar tidak bisa dibaca' : 'frame video tidak bisa diambil (metadata di akhir file / format tidak didukung / server tanpa Range)');
+  return b;
+}
+function attach(el, url) {
+  if (el.querySelector('img')) return false;
+  const im = new Image(); im.alt = ''; im.decoding = 'async'; im.draggable = false;
+  im.onload = () => im.classList.add('ld'); im.src = url; el.append(im);
+  return true;
+}
+function updTst() {
+  const b = $('#tst');
+  if (!b) return;
+  if (!thTotal || !thFail || thumbMode === 'off') { b.hidden = true; return; }
+  b.hidden = false; b.classList.toggle('warn', thFail > 0);
+  b.textContent = `Thumbnail ${thDone}/${thTotal}` + (thFail ? ` · ${thFail} gagal ↻` : '');
+  b.title = (lastErr ? 'Error terakhir: ' + lastErr + '\n' : '') + 'Klik untuk mencoba ulang yang belum muncul';
+}
+function retryThumbs() {
+  bad.clear(); thFail = 0; ctl.abort(); ctl = new AbortController(); pending.clear();
+  document.querySelectorAll('[data-th]').forEach(el => { if (!el.querySelector('img')) { tio.unobserve(el); tio.observe(el); } });
+  updTst();
+}
+let conc = MAXJ, okRun = 0; const tries = new Map();   // konkurensi menyesuaikan diri: turun saat server kewalahan, naik saat lancar
+async function runJob(el) {
+  const p = el.dataset.tp, i = thumbMeta.get(p), kind = el.dataset.th, sig = ctl.signal;
+  if (!i) return;
+  const key = tkey(p, i), t0 = bad.get(key);
+  if (t0 && Date.now() - t0 < 60000) { thFail++; tio.unobserve(el); updTst(); return; }   // jangan hajar server yang baru saja gagal
+  const jc = new AbortController(), onAb = () => jc.abort(); sig.addEventListener('abort', onAb);
+  let timedOut = false, retrying = false;
+  const to = setTimeout(() => { timedOut = true; jc.abort(); }, kind === 'Video' ? 30000 : 25000);
+  try {
+    let url = mem.get(key);
+    if (!url) {
+      let blob = await kvGet(idb, 't', key);
+      if (!blob) { blob = await makeThumb(p, i, kind, jc.signal); kvPut(idb, 't', key, blob); }
+      url = URL.createObjectURL(blob); mem.set(key, url);
+    }
+    bad.delete(key); tries.delete(key);
+    if (++okRun % 6 === 0 && conc < 8) conc++;
+    if (el.isConnected && attach(el, url)) thDone++;
+  } catch (x) {
+    if (!sig.aborted) {
+      const msg = timedOut ? 'timeout — server/Telegram lambat merespons' : (x.message || 'gagal');
+      lastErr = msg;
+      const transient = timedOut || /HTTP (429|5\d\d)|Failed to fetch|NetworkError|Load failed/i.test(msg);
+      const n = (tries.get(key) || 0) + 1;
+      if (transient) conc = Math.max(1, conc - 1);
+      if (transient && n <= 2) {                       // coba lagi otomatis, bukan langsung "gagal"
+        tries.set(key, n); retrying = true;
+        setTimeout(() => { if (!sig.aborted && el.isConnected) { pending.add(el); pump(); } }, 1500 * n);
+      } else { thFail++; bad.set(key, Date.now()); console.warn('thumbnail gagal:', p, msg); }
+    }
+  }
+  clearTimeout(to); sig.removeEventListener('abort', onAb);
+  if (!retrying) tio.unobserve(el);
+  updTst();
+}
+const pending = new Set(); let active = 0;
+function pump() {
+  while (active < conc && pending.size) {
+    const el = pending.values().next().value; pending.delete(el);
+    if (!el.isConnected) continue;
+    active++; runJob(el).finally(() => { active--; pump(); });
+  }
+}
+const tio = new IntersectionObserver(es => {
+  for (const en of es) en.isIntersecting ? pending.add(en.target) : pending.delete(en.target);
+  pump();
+}, {rootMargin: '400px'});
+
+function thumbAttr(i, p) {
+  if (thumbMode === 'off' || !i.size) return '';
+  const k = kindOf(i);
+  if (k === 'Gambar' && (i.size <= IMG_MAX || srvThumb === true || ext(i.name) === 'svg')) return ` data-th="Gambar" data-tp="${esc(p)}"`;
+  if (k === 'Video' && thumbMode === 'all') return ` data-th="Video" data-tp="${esc(p)}"`;
+  return '';
+}
+const resetThumbs = () => { ctl.abort(); ctl = new AbortController(); pending.clear(); };
+
+/* ============ APLIKASI ============ */
+const content = $('#content'), scroll = $('#scroll'), center = $('#center'), right = $('#right');
+const NAV = [['home', 'home', 'Home'], ['files', 'folder', 'My Files'], ['recent', 'clock', 'Recent'], ['starred', 'star', 'Starred'], ['trash', 'del', 'Trash']];
+const TITLE = {recent: 'Recent', starred: 'Starred', trash: 'Trash', activity: 'Recent Activity', search: 'Search'};
+const api2 = (op, q = {}) => api('/api/gal/' + op + '?' + new URLSearchParams(q));
+const send = (op, q = {}) => api('/api/gal/' + op + '?' + new URLSearchParams(q), {method: 'POST'});
+const nameOf = p => p.split('/').pop();
+const ago = t => {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : s < 2592000 ? Math.floor(s / 86400) + 'd ago' : fshort(t);
+};
+
+$('#logo2').innerHTML = ico('spark', 16);
+$('#iSearch').innerHTML = ico('search', 19); $('#bBell').innerHTML = ico('bell', 21);
+$('#nav').innerHTML = NAV.map(([id, ic, label]) => `<button class="navi" data-go="${id}" title="${label}">${ico(ic, 21)}<span>${label}</span></button>`).join('');
+let ui = {banner: 0, avatar: 0};
+function applyUI() {
+  userName = ui.user || userName;
+  const drive = ui.drive || 'Tic Drive';
+  document.title = drive;
+  document.querySelectorAll('.dname').forEach(el => { el.textContent = drive; el.title = drive; });
+  $('#ava').textContent = userName[0].toUpperCase();
+  if (ui.avatar) { const im = new Image(); im.alt = ''; im.onload = () => $('#ava').append(im); im.src = '/avatar.jpg?v=' + ui.avatar; }
+  drawBanner();
+}
+function drawBanner() {
+  const r = (x, y, w, h, f) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+  let s = '<svg viewBox="0 0 1200 230" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1830"/><stop offset=".65" stop-color="#5a3f5c"/><stop offset="1" stop-color="#b5767f"/></linearGradient><filter id="bl"><feGaussianBlur stdDeviation="9"/></filter></defs>' + r(0, 0, 1200, 230, 'url(#sky)');
+  [[520, 120, 130, 17], [640, 100, 80, 24], [820, 140, 170, 14], [1010, 70, 110, 12]].forEach(([x, y, w, h]) => s += `<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="#8d6283" opacity=".6" filter="url(#bl)"/>`);
+  for (let k = 0, x = 380; x < 1200; k++) { const w = 26 + (k * 37) % 40, h = 28 + (k * 53) % 55; s += r(x, 230 - h, w, h, '#2a2036'); if (k % 3 === 0) s += r(x + 8, 238 - h, 4, 5, '#f0b98a'); x += w + 3; }
+  [[760, 40], [900, 16], [1090, 0]].forEach(([x, y]) => s += r(x, y, 7, 230 - y, '#120f18') + r(x - 30, y + 18, 67, 4, '#120f18') + r(x - 22, y + 32, 51, 3, '#120f18'));
+  s += '<g fill="none" stroke="#120f18" stroke-width="1.400"><path d="M380 70Q580 110 763 58T903 34T1093 18T1200 30"/><path d="M380 95Q600 130 763 74T903 50T1093 34T1200 52"/></g>';
+  s += '<path d="M950 230v-90l60-28 60 28v18h50v-40h80v112z" fill="#15111b"/>' + r(985, 160, 14, 18, '#f0b98a') + r(1020, 160, 14, 18, '#f0b98a');
+  $('#banner').innerHTML = s + '</svg>';
+  $('#banner').classList.remove('custom');
+  if (ui.banner) { const im = new Image(); im.alt = ''; im.onload = () => { $('#banner').replaceChildren(im); $('#banner').classList.add('custom'); }; im.src = '/banner.jpg?v=' + ui.banner; }
+}
+
+/* ---------- rute: #home, #files/<folder>, #recent, #starred, #trash, #activity, #search/<kata> ---------- */
+function parseHash() {
+  let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+  const k = h.indexOf('/'), name = k < 0 ? h : h.slice(0, k), arg = k < 0 ? '' : h.slice(k + 1);
+  return name === 'files' ? {name, path: '/' + arg} : TITLE[name] ? {name, q: arg} : {name: 'home'};
+}
+const hrefOf = (name, arg) => encodeURIComponent(name === 'files' ? 'files' + (arg || '/') : arg ? name + '/' + arg : name);
+function go(name, arg) { const h = hrefOf(name, arg); if (location.hash.slice(1) === h) load(true); else location.hash = h; }
+addEventListener('hashchange', () => load(true));
+let seq = 0, retry = null, err = '';
+async function load(nav) {
+  const mine = ++seq; clearTimeout(retry);
+  route = parseHash(); cur = route.path || '/';
+  if (nav) { resetThumbs(); sel.clear(); last = null; page = 0; typeF = 'all'; picked = closed = false; data = null; if (route.name !== 'search') $('#q').value = ''; scroll.scrollTop = 0; render(); }
+  try {
+    let d;
+    if (route.name === 'files') d = (await api('/api/list?' + new URLSearchParams({path: cur}))).items.map(i => ({...i, path: join(cur, i.name)}));
+    else d = (await api2(route.name, route.name === 'search' ? {q: route.q} : {})).data;
+    if (mine !== seq) return;
+    data = d; err = '';
+  } catch (e) {
+    if (mine !== seq) return;
+    err = e.message; data = null;
+    if (/belum (berjalan|pernah)/.test(err)) retry = setTimeout(load, 3000);
+  }
+  sel = new Set([...sel].filter(p => listOf().some(i => String(i.id ?? i.path) === p)));
+  render();
+  api2('stats').then(j => {
+    if (mine !== seq) return;
+    const {used, total} = j.data, pct = total ? used / total * 100 : 0;
+    stars = new Set(j.stars);
+    $('#stxt').innerHTML = `<b>${fmt(used)}</b> / ${fmt(total)}`;
+    $('#spct').textContent = (pct && pct < 1 ? '<1' : Math.round(pct)) + '%';
+    $('#sfill').style.width = (used ? Math.max(2, Math.min(100, pct)) : 0) + '%';
+    if (route.name === 'files' && data) { let changed = false; data.forEach(i => { if (!!i.starred !== stars.has(i.path)) { i.starred = stars.has(i.path); changed = true; } }); if (changed) render(); }
+  }).catch(() => {});
+}
+
+/* ---------- daftar item ---------- */
+const listOf = () => !data ? [] : route.name === 'home' ? [...data.folders, ...data.files] : route.name === 'activity' ? [] : data;
+function visible() {
+  let l = listOf();
+  if (route.name !== 'files') return l;
+  return l.filter(i => typeF === 'all' || kindOf(i) === typeF).sort((x, y) => {
+    if (x.dir !== y.dir) return x.dir ? -1 : 1;
+    if (sortKey === 'size' && !x.dir) return y.size - x.size || cmp(x.name, y.name);
+    if (sortKey === 'mtime') return y.mtime - x.mtime || cmp(x.name, y.name);
+    return cmp(x.name, y.name);
+  });
+}
+const keyOf = i => String(i.id ?? i.path);
+const chosen = () => [...sel].map(p => meta.get(p)).filter(Boolean);
+const chk = k => `<button class="chk${sel.has(k) ? ' on' : ''}" data-chk>${CHECK}</button>`;
+const sub = i => route.name === 'trash' ? `${i.days} hari lagi · ${fmt(i.size)}` : i.dir ? 'Updated ' + ago(i.mtime) : `${fmt(i.size)} • ${ago(route.name === 'recent' ? i.at : i.mtime)}`;
+
+function cards(list) {
+  const folders = list.filter(i => i.dir), files = list.filter(i => !i.dir), star = i => i.starred ? `<span class="star">${ico('star', 17)}</span>` : '';
+  const more = `<button class="more" data-more title="Menu">${ico('dots', 18)}</button>`;
+  const attrs = i => `data-p="${esc(keyOf(i))}" draggable="${route.name !== 'trash'}" title="${esc(route.name === 'files' ? i.name : i.path)}"`;
+  let h = '';
+  if (folders.length) h += '<div class="grid">' + folders.map(i => `<div class="card dir" ${attrs(i)}>${chk(keyOf(i))}${star(i)}${ico('folder', 54)}<span class="nm">${esc(i.name)}</span><small>${sub(i)}</small>${more}</div>`).join('') + '</div>';
+  if (files.length) h += '<div class="grid">' + files.map(i => {
+    const k = kindOf(i), th = route.name === 'trash' ? '' : thumbAttr(i, i.path);
+    return `<div class="card file" style="--k:${KC[k]}" ${attrs(i)}>${chk(keyOf(i))}${star(i)}<div class="thumb"${th}><div class="ph">${ico(k, 46)}</div>${k === 'Video' ? `<span class="play">${ico('play', 16)}</span>` : ''}</div><div class="cap">${ico(k, 22)}<div><span class="nm">${esc(i.name)}</span><small>${sub(i)}</small></div></div>${more}</div>`;
+  }).join('') + '</div>';
+  return h;
+}
+function rows(list) {
+  const t = route.name === 'trash';
+  return `<table><colgroup><col><col style="width:200px"><col style="width:110px"><col style="width:52px"></colgroup><thead><tr><th>Name</th><th>${t ? 'Sisa waktu' : 'Modified'}</th><th>Size</th><th></th></tr></thead><tbody>` + list.map(i => {
+    const k = kindOf(i);
+    return `<tr class="row" style="--k:${KC[k]}" data-p="${esc(keyOf(i))}" draggable="${!t}" title="${esc(i.path)}"><td><div class="cell">${chk(keyOf(i))}<span class="mini"${i.dir || t ? '' : thumbAttr(i, i.path)}>${ico(k, 19)}</span><span class="nm">${esc(i.name)}${i.starred ? ' ★' : ''}</span></div></td><td>${t ? i.days + ' hari lagi' : fdate(i.mtime)}</td><td>${i.dir && !t ? '—' : fmt(i.size)}</td><td><button class="ib" data-more>${ico('dots', 17)}</button></td></tr>`;
+  }).join('') + '</tbody></table>';
+}
+function activityHTML(list) {
+  if (!list.length) return '<p class="note">Belum ada aktivitas.</p>';
+  const b = p => `<b>${esc(nameOf(p) || 'My Files')}</b>`;
+  return '<div class="acts-list">' + list.map(a => {
+    const [ic, text] = {upload: ['up', `You uploaded ${b(a.path)}`], folder: ['folder', `You created folder ${b(a.path)}`], delete: ['del', `You moved ${b(a.path)} to Trash`],
+      restore: ['restore', `You restored ${b(a.path)}`], rename: ['edit', `You renamed ${b(a.path)} to ${b(a.extra)}`], move: ['move', `You moved ${b(a.path)} to ${b(parent(a.extra))}`],
+      download: ['down', `You downloaded ${b(a.path)}`]}[a.action] || ['file', b(a.path)];
+    return `<div class="act">${ico(ic, 18)}<span>${text}</span><small>${ago(a.at)}</small></div>`;
+  }).join('') + '</div>';
+}
+const seg = () => `<div class="seg"><button data-view="grid" class="${view === 'grid' ? 'on' : ''}" title="Grid">${ico('grid', 18)}</button><button data-view="list" class="${view === 'list' ? 'on' : ''}" title="List">${ico('list', 18)}</button></div>`;
+const actions = () => `<button class="btn primary" data-do="upload">${ico('up', 19)}Upload Files ▾</button><button class="btn" data-do="mkdir">${ico('folder', 19)}New Folder</button><button class="btn" data-do="more">··· More</button>`;
+const empty = (ic, title, text) => `<div class="empty">${ico(ic, 56)}<b>${title}</b>${text}</div>`;
+
+function render() {
+  const home = route.name === 'home';
+  document.querySelectorAll('.navi').forEach(b => b.classList.toggle('on', b.dataset.go === route.name));
+  $('#banner').hidden = !home; $('#body').classList.toggle('home', home);
+  let head = '';
+  if (home) {
+    const h = new Date().getHours(), part = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+    head = `<div class="hello">${ico('spark', 40)}<div><h1>Good ${part}, <span>${esc(userName)}!</span></h1><p>Keep your files safe, anywhere, anytime.</p></div></div><div class="bar">${actions()}<span class="sp"></span>${seg()}</div>`;
+  } else if (route.name === 'files') {
+    let acc = '';
+    const parts = cur.split('/').filter(Boolean);
+    head = `<div class="title"><button class="crumb${parts.length ? '' : ' last'}" data-path="/">My Files</button>` + parts.map((s, n) => { acc += '/' + s; return `<span>/</span><button class="crumb${n === parts.length - 1 ? ' last' : ''}" data-path="${esc(acc)}">${esc(s)}</button>`; }).join('') + '</div>';
+    head += `<div class="bar">${actions()}<span class="sp"></span><button class="btn" id="tst" hidden></button><select id="sort" title="Urutkan">` + [['name', 'Nama'], ['mtime', 'Terbaru'], ['size', 'Ukuran']].map(([v, n]) => `<option value="${v}"${v === sortKey ? ' selected' : ''}>${n}</option>`).join('') + `</select>${seg()}</div>`;
+    const kinds = [...new Set(listOf().map(kindOf))];
+    if (kinds.length > 1) head += '<div class="chips">' + ['all', ...kinds].map(k => `<button class="chip${typeF === k ? ' on' : ''}" data-type="${k}">${k === 'all' ? 'Semua' : KN[k]}</button>`).join('') + '</div>';
+  } else {
+    head = `<div class="title">${esc(route.name === 'search' ? 'Hasil untuk "' + route.q + '"' : TITLE[route.name])}</div>`;
+    if (route.name === 'trash') head += `<p class="note">Item di Trash dihapus permanen setelah 30 hari.</p><div class="bar"><button class="btn danger" data-do="empty"${listOf().length ? '' : ' disabled'}>${ico('del', 18)}Kosongkan Trash</button><span class="sp"></span>${seg()}</div>`;
+    else if (route.name !== 'activity') head += `<div class="bar"><span class="sp"></span>${seg()}</div>`;
+  }
+  $('#head').innerHTML = head;
+
+  const all = visible(), pages = Math.max(1, Math.ceil(all.length / PAGE));
+  if (data) page = Math.min(page, pages - 1);
+  const list = all.slice(page * PAGE, (page + 1) * PAGE);
+  meta = new Map((home ? all : list).map(i => [keyOf(i), i]));
+  let h = '';
+  if (err) h = empty('cloud', 'Tidak bisa memuat', esc(err) + '<button class="btn" data-do="reload">Coba lagi</button>');
+  else if (!data) h = '<div class="grid">' + '<div class="skel"></div>'.repeat(8) + '</div>';
+  else if (home) {
+    const show = l => view === 'grid' ? cards(l) : rows(l);
+    h = `<div class="h2">${ico('folder', 19)}My Files</div>` + (data.folders.length ? show(data.folders) : '<p class="note">Belum ada folder. Klik New Folder.</p>');
+    h += `<div class="h2">${ico('star', 19)}Starred</div>` + (data.files.length ? show(data.files) : '<p class="note">Belum ada file starred. Klik menu ⋮ pada file lalu pilih "Tambah ke Starred".</p>');
+    h += `<div class="h2">${ico('clock', 20)}Recent Activity</div>${activityHTML(data.activity)}<button class="link" data-go="activity">View all activity →</button>`;
+  } else if (route.name === 'activity') h = activityHTML(data);
+  else if (!list.length) h = {files: empty('folder', 'Folder ini kosong', 'Tarik file ke sini, atau klik Upload Files.'), recent: empty('clock', 'Belum ada', 'File yang kamu buka atau unduh muncul di sini.'),
+    starred: empty('star', 'Belum ada favorit', 'Klik menu ⋮ lalu pilih "Tambah ke Starred".'), trash: empty('del', 'Trash kosong', ''), search: empty('search', 'Tidak ada hasil', 'Coba kata kunci lain.')}[route.name];
+  else h = view === 'grid' ? cards(list) : rows(list);
+  tio.disconnect(); pending.clear();
+  content.innerHTML = h;
+
+  thTotal = thDone = thFail = 0;
+  content.querySelectorAll('[data-th]').forEach(el => observeThumb(el));
+  updTstSafe();
+  renderPager(home ? 0 : all.length, home ? 1 : pages);
+  paint();
+}
+function observeThumb(el) {
+  thTotal++;
+  const i = [...meta.values()].find(x => x.path === el.dataset.tp) || detailItem;
+  if (!i) return;
+  thumbMeta.set(el.dataset.tp, i);
+  const url = mem.get(tkey(el.dataset.tp, i));
+  if (url) { if (attach(el, url)) thDone++; } else tio.observe(el);
+}
+function renderPager(count, pages) {
+  const el = $('#pager');
+  el.hidden = pages < 2;
+  if (pages < 2) return;
+  const nums = [];
+  for (let n = 0; n < pages; n++) if (n === 0 || n === pages - 1 || Math.abs(n - page) <= 2) nums.push(n); else if (nums[nums.length - 1] !== '…') nums.push('…');
+  el.innerHTML = `<span>${page * PAGE + 1}–${Math.min(count, (page + 1) * PAGE)} dari ${count} item</span><div class="pn"><button data-pg="${page - 1}"${page ? '' : ' disabled'}>‹</button>` +
+    nums.map(n => n === '…' ? '<i>…</i>' : `<button data-pg="${n}" class="${n === page ? 'on' : ''}">${n + 1}</button>`).join('') + `<button data-pg="${page + 1}"${page < pages - 1 ? '' : ' disabled'}>Next ›</button></div>`;
+}
+function gotoPage(n) { page = n; sel.clear(); last = null; picked = false; resetThumbs(); render(); scroll.scrollTop = 0; }
+
+/* ---------- pilihan & panel File Details ---------- */
+let detailItem = null;
+function paint() {
+  content.querySelectorAll('[data-p]').forEach(el => {
+    const on = sel.has(el.dataset.p);
+    el.classList.toggle('sel', on); el.querySelector('.chk').classList.toggle('on', on);
+  });
+  content.classList.toggle('sel-any', sel.size > 1);
+  const bar = $('#selbar'), trash = route.name === 'trash';
+  bar.hidden = sel.size < 2 && !(trash && sel.size);
+  bar.innerHTML = `<b>${sel.size} dipilih</b>` + (trash ? `<button data-do="restore">${ico('restore', 17)}Pulihkan</button><button data-do="purge">${ico('del', 17)}Hapus permanen</button>`
+    : `<button data-do="download">${ico('down', 17)}Download</button><button data-do="move">${ico('move', 17)}Pindah</button><button data-do="delete">${ico('del', 17)}Hapus</button>`) + `<button data-do="clear">${ico('x', 16)}</button>`;
+  renderDetails();
+}
+function renderDetails() {
+  const home = route.name === 'home';
+  let i = sel.size === 1 ? meta.get([...sel][0]) : null;
+  if (!i && home && !closed && data) i = data.files[0];
+  detailItem = i || null;
+  right.classList.toggle('picked', picked && !!i);
+  if (route.name === 'trash' || route.name === 'activity') i = null;
+  let h = '';
+  if (i) {
+    const k = kindOf(i), th = i.dir ? '' : thumbAttr(i, i.path);
+    const row = (ic, a, b) => `<div>${ico(ic, 16)}<span>${a}</span><span>${b}</span></div>`;
+    h = `<div class="box detail"><div class="bh">File Details<button data-do="close">${ico('x', 18)}</button></div>
+      <div class="pvbox" style="--k:${KC[k]}" data-do="open"${th}><div class="ph">${ico(k, 52)}</div></div>
+      <h3>${esc(i.name)}</h3><small>${i.dir ? 'Folder' : fmt(i.size) + ' • ' + KN[k]}</small>
+      <div class="btns"><button class="btn primary" data-do="open">${i.dir ? 'Open' : 'Preview'}</button>
+      ${i.dir ? '' : `<button class="btn" data-do="download">${ico('down', 16)}Download</button>`}
+      <button class="btn" data-do="star">${ico('star', 16)}${i.starred ? 'Unstar' : 'Star'}</button>
+      <button class="btn" data-do="options">··· More</button></div>
+      <div class="meta">${row('clock', 'Modified', ago(i.mtime))}${row('folder', 'Location', esc(nameOf(parent(i.path)) || 'My Files'))}${row('star', 'Starred', i.starred ? 'Yes' : 'No')}</div></div>`;
+  }
+  if (home) h += `<div class="box qa"><div class="bh">⚡ Quick Access</div>${[['starred', 'star', 'Starred Files'], ['recent', 'clock', 'Recent Files'], ['trash', 'del', 'Trash']].map(([g, ic, l]) => `<button data-go="${g}">${ico(ic, 18)}${l}${ico('chev', 16)}</button>`).join('')}</div>`;
+  if (!h && !home && route.name !== 'trash' && route.name !== 'activity')   // tetap tampil supaya kartu tidak bergeser saat diklik
+    h = `<div class="box detail">${empty('file', 'File Details', 'Klik file untuk melihat detailnya.')}</div>`;
+  right.innerHTML = h; right.hidden = !h;
+  right.querySelectorAll('[data-th]').forEach(el => observeThumb(el));
+}
+
+/* ---------- dialog & aksi ---------- */
+function ask({title, text = '', value = null, ok = 'OK', danger = false}) {
+  return new Promise(res => {
+    const d = $('#dlg'), inp = $('#di');
+    $('#dt').textContent = title; $('#dx').textContent = text; $('#dx').hidden = !text;
+    inp.hidden = value === null; inp.value = value ?? '';
+    const b = $('#dok'); b.textContent = ok; b.className = 'btn ' + (danger ? 'danger' : 'primary');
+    d.returnValue = ''; d.showModal();
+    if (value !== null) { inp.focus(); inp.select(); }
+    d.onclose = () => res(d.returnValue === 'ok' ? (value === null ? true : inp.value.trim()) : null);
+  });
+}
+const badName = n => /[\\/:*?"<>|]/.test(n) ? (toast('Nama tidak boleh mengandung \\ / : * ? " < > |', true), true) : false;
+async function run(fn) { try { await fn(); } catch (e) { toast(e.message, true); } await load(); }
+const acting = () => sel.size ? chosen() : detailItem ? [detailItem] : [];
+async function mkdir() {
+  const n = await ask({title: 'Folder baru', value: 'Folder tanpa judul', ok: 'Buat'});
+  if (n && !badName(n)) run(() => post('mkdir', {path: join(cur, n)}));
+}
+async function rename(i) {
+  const n = await ask({title: 'Ubah nama', value: i.name, ok: 'Simpan'});
+  if (n && n !== i.name && !badName(n)) run(() => post('move', {from: i.path, to: join(parent(i.path), n)}));
+}
+async function moveItems(paths, dest) {
+  await run(async () => { for (const p of paths) if (parent(p) !== dest && dest !== p && !dest.startsWith(p + '/')) await post('move', {from: p, to: join(dest, nameOf(p))}); });
+}
+async function moveAsk(list) {
+  const d = await ask({title: 'Pindahkan ke folder', text: 'Ketik folder tujuan, contoh: /Foto/2026', value: cur, ok: 'Pindahkan'});
+  if (d) moveItems(list.map(i => i.path), '/' + d.split('/').filter(Boolean).join('/'));
+}
+async function remove(list) {
+  if (!list.length || !await ask({title: `Pindahkan ${list.length} item ke Trash?`, text: 'Masih bisa dipulihkan selama 30 hari.', ok: 'Pindahkan', danger: true})) return;
+  sel.clear(); run(async () => { for (const i of list) await post('delete', {path: i.path}); });
+}
+async function purge(list) {
+  if (!list.length || !await ask({title: `Hapus permanen ${list.length} item?`, text: 'File juga dihapus dari Telegram dan tidak bisa dikembalikan.', ok: 'Hapus', danger: true})) return;
+  sel.clear(); run(async () => { for (const i of list) await send('purge', {id: i.id}); });
+}
+const restore = list => { sel.clear(); run(async () => { for (const i of list) await send('restore', {id: i.id}); toast('Dipulihkan'); }); };
+async function emptyTrash() {
+  if (await ask({title: 'Kosongkan Trash?', text: 'Semua isinya dihapus permanen, termasuk dari Telegram.', ok: 'Kosongkan', danger: true})) { sel.clear(); run(() => send('empty')); }
+}
+const toggleStar = i => run(() => send('star', {path: i.path, on: i.starred ? 0 : 1}));
+const touch = (p, action) => send('touch', {path: p, action}).catch(() => {});
+function dlOne(p, name) {
+  const a = document.createElement('a'); a.href = fileURL(p); a.download = name;
+  document.body.append(a); a.click(); a.remove(); touch(p, 'download');
+}
+function download(list) {
+  const files = list.filter(i => !i.dir);
+  if (list.length > files.length) toast('Folder belum bisa diunduh langsung. Buka lalu pilih file-nya.', true);
+  files.forEach((i, n) => setTimeout(() => dlOne(i.path, i.name), n * 350));
+}
+
+/* ---------- pratinjau: foto diunduh utuh, diperiksa, diulang kalau terpotong ---------- */
+let pvList = [], pvI = 0, pvCtl = new AbortController(), pvObj = null;
+function openItem(i) {
+  if (i.dir) return go('files', i.path);
+  pvList = visible().filter(x => !x.dir);
+  pvI = pvList.findIndex(x => x.path === i.path);
+  if (pvI < 0) { pvList = [i]; pvI = 0; }
+  if (!$('#pv').open) $('#pv').showModal();
+  drawPv();
+}
+function pvReset() { pvCtl.abort(); pvCtl = new AbortController(); if (pvObj) { URL.revokeObjectURL(pvObj); pvObj = null; } }
+async function showImage(i) {
+  const b = $('#pvb'), sig = pvCtl.signal, thumb = mem.get(tkey(i.path, i));
+  b.innerHTML = `<div class="nopv">${thumb ? `<img src="${thumb}" alt="">` : ''}<div id="pvs">Memuat foto…</div></div>`;
+  const status = t => { if (!sig.aborted) $('#pvs').textContent = t; };
+  let why = '';
+  for (let n = 1; n <= 3 && !sig.aborted; n++) {
+    try {
+      const r = await fetch(fileURL(i.path, true), {signal: sig, cache: 'no-store'});
+      if (!r.ok) throw new Error('server membalas ' + r.status);
+      const rd = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; status(`Memuat foto… ${Math.min(100, Math.round(got / (i.size || 1) * 100))}%`); }
+      if (got !== i.size) throw new Error('unduhan terpotong');
+      const url = URL.createObjectURL(new Blob(parts, {type: r.headers.get('content-type') || ''})), im = new Image();
+      im.alt = i.name; im.src = url;
+      try { await im.decode(); } catch (x) { URL.revokeObjectURL(url); why = 'File terunduh lengkap, tapi browser tidak bisa membacanya (format tidak didukung atau file aslinya rusak).'; break; }
+      if (sig.aborted) return URL.revokeObjectURL(url);
+      pvObj = url; b.replaceChildren(im); return;
+    } catch (x) {
+      why = 'Gagal memuat foto: ' + x.message;
+      if (n < 3 && !sig.aborted) { status(`Mencoba lagi (${n + 1}/3)…`); await new Promise(r => setTimeout(r, 1500 * n)); }
+    }
+  }
+  if (sig.aborted) return;
+  b.innerHTML = `<div class="nopv">${ico('Gambar', 64)}<div>${esc(why)}</div><button class="btn">Coba lagi</button></div>`;
+  b.querySelector('button').onclick = () => { pvReset(); showImage(i); };
+}
+function drawPv() {
+  const i = pvList[pvI], e = ext(i.name), u = fileURL(i.path, true), b = $('#pvb');
+  pvReset(); b.innerHTML = '';
+  $('#pvt').textContent = i.name; $('#pvn').textContent = `${pvI + 1} / ${pvList.length}`;
+  $('#pvPrev').disabled = pvI === 0; $('#pvNext').disabled = pvI === pvList.length - 1;
+  $('#pvd').onclick = () => dlOne(i.path, i.name);
+  touch(i.path, 'open');
+  if (is('Gambar', e)) showImage(i);
+  else if (is('Video', e)) b.innerHTML = `<video src="${esc(u)}" controls autoplay></video>`;
+  else if (is('Audio', e)) b.innerHTML = `<audio src="${esc(u)}" controls autoplay></audio>`;
+  else if (e === 'pdf') b.innerHTML = `<iframe src="${esc(u)}"></iframe>`;
+  else if (is('Teks', e) && i.size <= 1048576) {
+    b.innerHTML = '<pre>Memuat…</pre>'; const sig = pvCtl.signal;
+    fetch(u, {signal: sig}).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { b.firstChild.textContent = t || '(kosong)'; }).catch(() => { if (!sig.aborted) b.firstChild.textContent = 'Gagal memuat.'; });
+  } else b.innerHTML = `<div class="nopv">${ico(kindOf(i), 64)}<div>Pratinjau tidak tersedia. Klik Download.</div></div>`;
+}
+const pvStep = d => { const n = pvI + d; if (n >= 0 && n < pvList.length) { pvI = n; drawPv(); } };
+$('#pvPrev').onclick = () => pvStep(-1); $('#pvNext').onclick = () => pvStep(1); $('#pvx').onclick = () => $('#pv').close();
+$('#pv').onclose = () => { pvReset(); $('#pvb').innerHTML = ''; load(); };
+$('#pv').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') pvStep(-1); if (e.key === 'ArrowRight') pvStep(1); });
+
+/* ============ UNGGAH ============ */
+const queue = []; let busy = false;
+function xrow(name) {
+  const r = document.createElement('div'); r.className = 'xr';
+  r.innerHTML = `<div><span>${esc(name)}</span><span>Menunggu</span></div><i><u></u></i>`;
+  $('#xl').prepend(r);
+  return {st: r.querySelector('div span:last-child'), bar: r.querySelector('u')};
+}
+function sendFile(x) {
+  return new Promise(res => {
+    const row = xrow(x.rel), xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload?' + new URLSearchParams({path: join(x.base, x.rel)}));
+    xhr.setRequestHeader('X-GAL', '1');
+    xhr.upload.onprogress = e => {
+      if (!e.lengthComputable) return;
+      const p = e.loaded / e.total * 100; row.bar.style.width = p + '%';
+      row.st.textContent = p < 100 ? Math.round(p) + '%' : 'Mengirim ke Telegram…';
+    };
+    xhr.upload.onload = () => { row.bar.style.width = '100%'; row.st.textContent = 'Mengirim ke Telegram…'; };
+    xhr.onload = () => {
+      let m = ''; try { m = JSON.parse(xhr.responseText).error; } catch (e) {}
+      row.st.textContent = xhr.status === 200 ? 'Selesai' : 'Gagal: ' + (m || xhr.status);
+      if (xhr.status !== 200) row.st.style.color = 'var(--danger)';
+      res();
+    };
+    xhr.onerror = xhr.ontimeout = () => { row.st.textContent = 'Gagal: koneksi terputus'; row.st.style.color = 'var(--danger)'; res(); };
+    xhr.send(x.file);
+  });
+}
+async function pump2() {
+  if (busy) return; busy = true; $('#xfer').hidden = false;
+  while (queue.length) {
+    const x = queue.shift();
+    if (x.dir) { try { await post('mkdir', {path: join(x.base, x.rel)}); } catch (e) {} }
+    else await sendFile(x);
+  }
+  busy = false; await load();
+  setTimeout(() => { if (!busy) $('#xfer').hidden = true; }, 8000);
+}
+async function enqueue(list) {
+  let have = new Set();
+  try { have = new Set((await api('/api/list?' + new URLSearchParams({path: cur}))).items.map(i => i.name)); } catch (e) {}
+  const clash = list.filter(x => x.file && !x.rel.includes('/') && x.base === cur && have.has(x.rel));
+  if (clash.length) {
+    const ok = await ask({title: 'Timpa file yang sudah ada?', text: clash.map(x => x.rel).slice(0, 8).join('\n') + (clash.length > 8 ? '\n…' : ''), ok: 'Timpa'});
+    if (!ok) list = list.filter(x => !clash.includes(x));
+  }
+  list.forEach(x => queue.push(x)); pump2();
+}
+async function walk(entry, base, out) {
+  if (entry.isFile) { out.push({file: await new Promise(r => entry.file(r)), rel: base + entry.name}); return; }
+  out.push({dir: true, rel: base + entry.name});
+  const rd = entry.createReader(), all = [];
+  for (;;) { const b = await new Promise(r => rd.readEntries(r)); if (!b.length) break; all.push(...b); }
+  for (const e of all) await walk(e, base + entry.name + '/', out);
+}
+function fromFolderInput(fs) {
+  const dset = new Set(), out = [];
+  for (const f of fs) {
+    const parts = f.webkitRelativePath.split('/'); let acc = '';
+    for (const s of parts.slice(0, -1)) { acc += (acc ? '/' : '') + s; dset.add(acc); }
+  }
+  [...dset].sort((a, b) => a.split('/').length - b.split('/').length).forEach(d => out.push({dir: true, rel: d, base: cur}));
+  for (const f of fs) out.push({file: f, rel: f.webkitRelativePath, base: cur});
+  return out;
+}
+
+
+/* ---------- menu & event ---------- */
+function showMenu(x, y, list) {
+  const m = $('#menu'); m.innerHTML = '';
+  for (const r of list) {
+    if (r === '-') { m.append(document.createElement('hr')); continue; }
+    const b = document.createElement('button'); b.textContent = r[0]; b.onclick = () => { m.hidden = true; r[1](); }; m.append(b);
+  }
+  m.hidden = false;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+}
+function itemMenu() {
+  const l = acting(), i = l[0], one = l.length === 1;
+  if (!i) return [];
+  if (route.name === 'trash') return [['Pulihkan', () => restore(l)], ['Hapus permanen', () => purge(l)]];
+  const m = one ? [[i.dir ? 'Buka folder' : 'Buka / pratinjau', () => openItem(i)]] : [];
+  m.push(['Download', () => download(l)]);
+  if (one) m.push([i.starred ? 'Hapus dari Starred' : 'Tambah ke Starred', () => toggleStar(i)], ['Ubah nama', () => rename(i)]);
+  if (one && route.name !== 'files') m.push(['Buka lokasi', () => go('files', parent(i.path))]);
+  m.push(['Pindah…', () => moveAsk(l)], '-', ['Pindahkan ke Trash', () => remove(l)]);
+  return m;
+}
+const uploadMenu = [['Unggah file', () => $('#pick').click()], ['Unggah folder', () => $('#pickDir').click()]];
+const uiPost = (path, q, body) => api(path + '?' + new URLSearchParams(q), {method: 'POST', body});
+async function changeText(key, title, value) {
+  const n = await ask({title, value, ok: 'Simpan'});
+  if (!n) return;
+  try { ui = await uiPost('/api/ui', {[key]: n}); applyUI(); render(); } catch (e) { toast(e.message, true); }
+}
+let imgKind = 'banner';
+const chooseImage = kind => { imgKind = kind; $('#pickImg').click(); };
+async function setImage(kind, blob) {
+  try { ui = await uiPost('/api/ui/image', {kind}, blob); applyUI(); toast(blob ? 'Foto disimpan' : 'Kembali ke bawaan'); } catch (e) { toast(e.message, true); }
+}
+$('#pickImg').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  let bm; try { bm = await createImageBitmap(file); } catch (x) { return toast('Gambar tidak bisa dibaca. Pakai JPG, PNG, atau WebP.', true); }
+  // dikecilkan di browser supaya ringan: header lebar maks 1920px, foto profil kotak 256px
+  const square = imgKind === 'avatar', side = Math.min(bm.width, bm.height), cv = document.createElement('canvas');
+  const k = square ? 256 / side : Math.min(1, 1920 / bm.width);
+  cv.width = square ? 256 : Math.round(bm.width * k); cv.height = square ? 256 : Math.round(bm.height * k);
+  const x = cv.getContext('2d');
+  x.fillStyle = '#100e13'; x.fillRect(0, 0, cv.width, cv.height); x.imageSmoothingQuality = 'high';
+  if (square) x.drawImage(bm, (bm.width - side) / 2, (bm.height - side) / 2, side, side, 0, 0, 256, 256);
+  else x.drawImage(bm, 0, 0, cv.width, cv.height);
+  cv.toBlob(b => setImage(imgKind, b), 'image/jpeg', 0.9);
+};
+$('#ava').onclick = e => {
+  e.stopPropagation(); $('#notif').hidden = true;
+  const r = e.currentTarget.getBoundingClientRect();
+  const m = [['Ganti nama kamu', () => changeText('user', 'Nama kamu', userName)], ['Ganti nama drive', () => changeText('drive', 'Nama drive', ui.drive || 'Tic Drive')], '-',
+    ['Ganti foto header', () => chooseImage('banner')], ['Ganti foto profil', () => chooseImage('avatar')]];
+  if (ui.banner) m.push(['Header bawaan', () => setImage('banner', '')]);
+  if (ui.avatar) m.push(['Hapus foto profil', () => setImage('avatar', '')]);
+  showMenu(r.right - 220, r.bottom + 8, m);
+};
+$('#bBell').onclick = async e => {
+  e.stopPropagation(); $('#menu').hidden = true;
+  const box = $('#notif');
+  if (!box.hidden) { box.hidden = true; return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  box.style.top = r.bottom + 10 + 'px';
+  box.style.left = Math.max(8, Math.min(r.right - 320, innerWidth - Math.min(360, innerWidth * .94) - 8)) + 'px';
+  $('#nlist').innerHTML = '<div class="kosong">Memuat…</div>'; box.hidden = false;
+  try {
+    const list = (await api2('activity')).data.slice(0, 30);
+    $('#nlist').innerHTML = list.length ? activityHTML(list) : '<div class="kosong">Kosong</div>';
+  } catch (x) { $('#nlist').innerHTML = `<div class="kosong">${esc(x.message)}</div>`; }
+};
+const DO = {
+  upload: at => showMenu(at.left, at.bottom + 6, uploadMenu), mkdir,
+  more: at => showMenu(at.left, at.bottom + 6, [['Unggah folder', () => $('#pickDir').click()], ['Muat ulang', () => load()], ['Buka Trash', () => go('trash')]]),
+  reload: () => load(true), empty: emptyTrash, clear: () => { sel.clear(); paint(); },
+  close: () => { sel.clear(); closed = true; picked = false; paint(); },
+  open: () => detailItem && openItem(detailItem), download: () => download(acting()), star: () => detailItem && toggleStar(detailItem),
+  options: at => { if (!sel.size && detailItem) sel = new Set([keyOf(detailItem)]); showMenu(at.left, at.top - 250, itemMenu()); },
+  move: () => moveAsk(acting()), delete: () => remove(acting()), restore: () => restore(chosen()), purge: () => purge(chosen())
+};
+addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-do],[data-view],[data-type],[data-path],[data-pg],[data-more]');
+  if (!e.target.closest('#menu')) $('#menu').hidden = true;
+  if (!e.target.closest('#notif') || e.target.closest('[data-go]')) $('#notif').hidden = true;
+  if (!t) return;
+  const d = t.dataset;
+  if (d.go) go(d.go);
+  else if (d.path) go('files', d.path);
+  else if (d.view) { view = d.view; try { localStorage.setItem('gal-view', view); } catch (x) {} resetThumbs(); render(); }
+  else if (d.type) { typeF = d.type; page = 0; sel.clear(); resetThumbs(); render(); }
+  else if (d.pg) gotoPage(+d.pg);
+  else if ('more' in d) { const k = t.closest('[data-p]').dataset.p; if (!sel.has(k)) { sel = new Set([k]); paint(); } const r = t.getBoundingClientRect(); showMenu(r.left - 160, r.bottom, itemMenu()); }
+  else if (d.do && DO[d.do]) DO[d.do](t.getBoundingClientRect());
+});
+content.onclick = e => {
+  if (e.target.closest('[data-more]')) return;
+  const el = e.target.closest('[data-p]'); if (!el) return;
+  const p = el.dataset.p, order = [...content.querySelectorAll('[data-p]')].map(r => r.dataset.p);
+  if (e.shiftKey && last) { const a = order.indexOf(last), b = order.indexOf(p); sel = new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)); }
+  else if (e.ctrlKey || e.metaKey || e.target.closest('.chk')) { sel.has(p) ? sel.delete(p) : sel.add(p); last = p; }
+  else { sel = new Set([p]); last = p; picked = true; }
+  paint();
+};
+scroll.onclick = e => { if (!e.target.closest('[data-p],button,select')) { sel.clear(); picked = false; paint(); } };
+content.ondblclick = e => { const el = e.target.closest('[data-p]'); if (el && route.name !== 'trash') openItem(meta.get(el.dataset.p)); };
+scroll.oncontextmenu = e => {
+  e.preventDefault();
+  const el = e.target.closest('[data-p]');
+  if (el && !sel.has(el.dataset.p)) { sel = new Set([el.dataset.p]); paint(); }
+  showMenu(e.clientX, e.clientY, el ? itemMenu() : [['Folder baru', mkdir], '-', ...uploadMenu]);
+};
+$('#head').addEventListener('change', e => { if (e.target.id === 'sort') { sortKey = e.target.value; page = 0; resetThumbs(); render(); } });
+$('#head').addEventListener('click', e => { if (e.target.closest('#tst')) retryThumbs(); });
+let qt;
+$('#q').oninput = e => { clearTimeout(qt); const v = e.target.value.trim(); qt = setTimeout(() => {
+  if (!v) return route.name === 'search' && go('home');
+  if (route.name === 'search') { history.replaceState(null, '', '#' + hrefOf('search', v)); load(); } else go('search', v);
+}, 300); };
+$('#pick').onchange = e => { enqueue([...e.target.files].map(f => ({file: f, rel: f.name, base: cur}))); e.target.value = ''; };
+$('#pickDir').onchange = e => { enqueue(fromFolderInput([...e.target.files])); e.target.value = ''; };
+$('#xclose').onclick = () => { $('#xfer').hidden = true; };
+
+const internal = e => e.dataTransfer.types.includes('text/x-gal');
+const target = e => { const c = e.target.closest('.crumb'); if (c) return {el: c, path: c.dataset.path}; const el = e.target.closest('[data-p]'), i = el && meta.get(el.dataset.p); return i && i.dir ? {el, path: i.path} : null; };
+const clearDrop = () => document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+content.ondragstart = e => {
+  const el = e.target.closest('[data-p]'); if (!el || route.name === 'trash') return;
+  if (!sel.has(el.dataset.p)) { sel = new Set([el.dataset.p]); paint(); }
+  e.dataTransfer.setData('text/x-gal', JSON.stringify(chosen().map(i => i.path))); e.dataTransfer.effectAllowed = 'move';
+};
+scroll.ondragover = e => {
+  if (internal(e)) { clearDrop(); const t = target(e); if (t) { e.preventDefault(); t.el.classList.add('drop'); } }
+  else if (route.name === 'home' || route.name === 'files') { e.preventDefault(); center.classList.add('drag'); }
+};
+scroll.ondragleave = e => { if (!scroll.contains(e.relatedTarget)) { center.classList.remove('drag'); clearDrop(); } };
+scroll.ondrop = e => {
+  e.preventDefault(); center.classList.remove('drag'); clearDrop();
+  if (internal(e)) { const t = target(e); if (t) moveItems(JSON.parse(e.dataTransfer.getData('text/x-gal')), t.path); return; }
+  if (route.name !== 'home' && route.name !== 'files') return;
+  const ents = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  (async () => { const out = []; for (const en of ents) await walk(en, '', out); enqueue(out.map(o => ({...o, base: cur}))); })();
+};
+addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#q').focus(); return; }
+  if (e.target.matches('input, select') || document.querySelector('dialog[open]')) return;
+  if (e.key === 'Escape') { sel.clear(); picked = false; $('#menu').hidden = true; $('#notif').hidden = true; paint(); }
+  else if (e.key === 'Delete' && sel.size) route.name === 'trash' ? purge(chosen()) : remove(chosen());
+  else if (e.key === 'F2' && sel.size === 1 && route.name !== 'trash') { e.preventDefault(); rename(chosen()[0]); }
+  else if (e.key === 'Backspace' && route.name === 'files' && cur !== '/') go('files', parent(cur));
+  else if (e.key === 'Enter' && sel.size === 1 && route.name !== 'trash') openItem(chosen()[0]);
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); sel = new Set([...content.querySelectorAll('[data-p]')].map(r => r.dataset.p)); paint(); }
+});
+
+applyUI(); load(true);
+api('/api/ui').then(async j => {
+  if (!j.user && userName !== 'Tic User') j = await uiPost('/api/ui', {user: userName});   // pindahkan nama lama
+  ui = j; applyUI(); render();
+}).catch(() => {});
+</script>
+</body>
+</html>

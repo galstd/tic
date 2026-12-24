@@ -1,7 +1,7 @@
 {
   "name": "tic",
   "productName": "Tic",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Tic, browser pribadi ringan berbasis Chromium dengan tampilan liquid glass",
   "main": "main.js",
   "author": "me",
@@ -36,7 +36,9 @@
       "vault.js",
       "ui/**/*",
       "!**/*.md",
-      "!**/*.map"
+      "!**/*.map",
+      "ticdrive.js",
+      "preload-drive.js"
     ],
     "artifactName": "Tic-${version}.${ext}",
     "win": {
@@ -68,6 +70,12 @@
         "owner": "galstd",
         "repo": "tic",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "ticdrive",
+        "to": "ticdrive"
       }
     ]
   },

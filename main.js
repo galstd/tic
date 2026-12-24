@@ -5,6 +5,7 @@ const vault = require('./vault');
 const { Profiles } = require('./profiles');
 const { Downloads, uniquePath, safeName, RISKY } = require('./downloads');
 const streamdl = require('./streamdl');
+const ticdrive = require('./ticdrive');
 const { isWebApp } = require('./webapps');
 const { Passwords, csvToCreds } = require('./passwords');
 const path = require('path');
@@ -64,6 +65,7 @@ const DEFAULTS = {
   tabMode: 'auto',      // auto | always | hidden
   edgeLine: true,       // garis penanda kecil di tepi kiri saat tab samping tersembunyi
   pwSave: true,         // tawarkan simpan & isi sandi
+  driveBtn: true,
   gearAlways: false,    // tombol pengaturan selalu tampil (kalau false: ikut hide seperti tab)
   favMode: 'auto',      // auto | always | hidden (favorit pojok kiri bawah)
   dns: 'cloudflare',    // system | cloudflare | cloudflare-aman | google | quad9 (DNS-over-HTTPS)
@@ -115,6 +117,7 @@ function sanitize(s) {
   o.edgeLine = s.edgeLine !== false;
   o.pwSave = s.pwSave !== false;
   o.gearAlways = s.gearAlways === true;
+  o.driveBtn = s.driveBtn !== false;
   o.shield = s.shield !== false;
   o.unlock = s.unlock !== false;
   o.askPerms = s.askPerms !== false;
@@ -342,6 +345,7 @@ function broadcast() {
       return { id, title: x.title, favicon: x.favicon, url: x.url, loading: x.loading, badge: parseBadge(x.title), sleeping: !x.view };
     }),
     activeId,
+    driveOn: !!ticdrive.view(),
     canGoBack: !!wc && wc.navigationHistory.canGoBack(),
     settings,
     favorites,
@@ -402,6 +406,8 @@ function layout() {
     }
   }
   if (divV) divV.setVisible(!!sp);
+  const dv = ticdrive.view();
+  if (dv) { dv.setBounds({ x: 0, y: TOP_H, width: w, height: avail }); dv.setVisible(!full && !locked); }
   if (t && t.view) t.view.setBounds({ x: 0, y: full ? 0 : TOP_H, width: lw, height: full ? h : avail });
   ui.setBounds({ x: 0, y: 0, width: w, height: locked ? h : Math.min(h, Math.max(TOP_H, uiH)) });
 
@@ -424,6 +430,8 @@ function front() {
   const st = split && tabs.get(split.id);
   if (st && st.view) win.contentView.addChildView(st.view);
   if (divV) win.contentView.addChildView(divV);
+  const dv = ticdrive.view();
+  if (dv) win.contentView.addChildView(dv);
   for (const v of views()) win.contentView.addChildView(v);   // UI selalu di atas halaman
 }
 
@@ -699,6 +707,7 @@ function wireTab(tab) {
 function activate(id) {
   const t = tabs.get(id);
   if (!t) return;
+  ticdrive.hide();
   if (split && split.id === id) endSplit();   // tab panel kanan dipilih: jadikan tab utama
   const prev = tabs.get(activeId);
   if (prev && prev !== t) { prev.lastActive = Date.now(); if (prev.view) win.contentView.removeChildView(prev.view); }
@@ -747,6 +756,7 @@ function switchBy(delta) {
 }
 
 function navigate(url, newTab) {
+  ticdrive.hide();
   const t = activeTab();
   if (newTab || !t) { createTab(url); return; }
   t.view.webContents.loadURL(url).catch(() => {});
@@ -824,6 +834,7 @@ function onKey(e, input) {
   }
   else if (mod && input.shift && lk === 's') takeShot();
   else if (mod && k === ',') togglePanel();
+  else if (mod && !input.shift && lk === 'j') { rail.webContents.focus(); rail.webContents.send('dl:toggle'); }
   else if (k === 'F12' || (mod && input.shift && lk === 'i')) { const t = activeTab(); if (t) t.view.webContents.toggleDevTools(); }
   else handled = false;
 
@@ -840,6 +851,7 @@ function applyMaterial() {
   win.setBackgroundColor(m === 'none' || process.platform === 'linux' ? '#1a1018' : '#00000000');
 }
 function applySettings() {
+  if (!settings.driveBtn) ticdrive.hide();
   applyDns();
   win.setOpacity(settings.windowOpacity);
   applyMaterial();
@@ -1014,6 +1026,7 @@ ipcMain.on('nav:go', (e, text) => {
   if (!isUi(e) || typeof text !== 'string' || !text.trim()) return;
   navigate(normalizeInput(text), false);
 });
+ipcMain.on('drive:toggle', (e) => { if (isUi(e)) ticdrive.toggle(); });
 ipcMain.on('nav:back', (e) => { if (isUi(e)) goBack(); });
 ipcMain.on('nav:forward', (e) => { if (isUi(e)) goForward(); });
 ipcMain.on('nav:reload', (e) => { if (isUi(e)) reloadOrStop(); });
@@ -1937,6 +1950,12 @@ if (!app.requestSingleInstanceLock()) {
     setupSession(profiles.partition(profiles.active));
 
     createWindow();
+    ticdrive.init({
+      show: () => { front(); layout(); ticdrive.view().webContents.focus(); push(); },
+      hide: (v) => { if (win && !win.isDestroyed() && v) { win.contentView.removeChildView(v); push(); } },
+      onKey,
+      attach: (ses) => dl.attach(ses),
+    });
     openFromOs(pendingUrl); pendingUrl = null;
     setTimeout(askDefaultBrowser, 2500);
   });

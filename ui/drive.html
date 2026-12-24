@@ -1,0 +1,36 @@
+<!doctype html><html lang="id"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+body{margin:0;height:100vh;display:grid;place-items:center;background:#141014;color:#f6eef4;font:14px system-ui}
+main{width:min(360px,88vw)}h1{font-size:20px}p{color:#b3a4ae;line-height:1.5}
+input,button{box-sizing:border-box;width:100%;margin-top:10px;padding:11px 13px;border-radius:10px;border:1px solid #4a3a45;background:#1f181e;color:inherit;font:inherit}
+button{background:#422f3e;cursor:pointer}[hidden]{display:none}
+</style>
+<main>
+<h1>TicDrive</h1><p id="msg">Menyiapkan...</p>
+<div id="setup" hidden>
+<input id="api_id" placeholder="api_id" inputmode="numeric">
+<input id="api_hash" placeholder="api_hash" type="password">
+<input id="phone" placeholder="Nomor HP (+62...)">
+<button id="go">Hubungkan</button></div>
+<div id="ask" hidden><input id="val"><button id="ok">Lanjut</button></div>
+<button id="retry" hidden>Coba lagi</button>
+<button id="reset" hidden>Ganti akun / API</button>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const label = { phone: 'Nomor HP (+62...)', code: 'Kode dari aplikasi Telegram', password: 'Password 2FA' };
+drive.on((m) => {
+  $('setup').hidden = m.ev !== 'setup'; $('ask').hidden = m.ev !== 'need';
+  $('retry').hidden = m.ev !== 'error'; $('reset').hidden = !['need', 'error'].includes(m.ev);
+  if (m.ev === 'setup') $('msg').textContent = m.msg || 'Isi API dari my.telegram.org (menu API development tools). Disimpan terenkripsi di komputer ini.';
+  else if (m.ev === 'need') { $('msg').textContent = m.msg || 'Masukkan ' + label[m.what]; $('val').value = ''; $('val').type = m.what === 'password' ? 'password' : 'text'; $('val').placeholder = label[m.what]; $('val').focus(); }
+  else $('msg').textContent = m.msg;
+});
+$('go').onclick = () => drive.send('setup', { api_id: $('api_id').value.trim(), api_hash: $('api_hash').value.trim(), phone: $('phone').value.replace(/[^+\d]/g, '') });
+$('ok').onclick = () => { if ($('val').value) { drive.send('answer', $('val').value); $('ask').hidden = true; $('msg').textContent = 'Memeriksa...'; } };
+$('val').onkeydown = (e) => { if (e.key === 'Enter') $('ok').click(); };
+$('retry').onclick = () => drive.send('ready');
+$('reset').onclick = () => drive.send('reset');
+drive.send('ready');
+</script></html>

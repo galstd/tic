@@ -10,9 +10,9 @@ const SEND = new Set([
   'favs:mode', 'favs:open-add', 'favs:folder-save', 'favs:folder-delete',
   'favs:toggle-current', 'favs:remove-current', 'favs:item-remove', 'favs:open',
   'profile:switch', 'profile:create', 'profile:update', 'profile:delete', 'profile:pick-avatar',
-  'shot:take', 'perm:answer', 'perm:revoke', 'perm:revoke-all', 'shield:site', 'sleep:site', 'site:clear', 'appupdate:check', 'appupdate:install', 'shield:clear-learned', 'dl:pause', 'dl:resume', 'dl:cancel', 'dl:remove', 'dl:reveal', 'dl:open', 'dl:drag', 'favs:item-rename', 'pw:answer', 'pw:delete', 'pw:clear', 'pw:copy', 'pw:import', 'pw:open-google', 'default:set', 'split:toggle', 'split:drag', 'split:end', 'split:close',
+  'shot:take', 'perm:answer', 'perm:revoke', 'perm:revoke-all', 'shield:site', 'sleep:site', 'site:clear', 'appupdate:check', 'appupdate:install', 'shield:clear-learned', 'dl:pause', 'dl:resume', 'dl:cancel', 'dl:remove', 'dl:reveal', 'dl:open', 'dl:drag', 'favs:item-rename', 'pw:answer', 'pw:delete', 'pw:clear', 'pw:copy', 'pw:import', 'pw:open-google', 'default:set', 'split:toggle', 'split:drag', 'split:end', 'split:close', 'drive:toggle',
 ]);
-const RECV = new Set(['state', 'focus-address', 'peek', 'rail:hot', 'favs:hot', 'panel:toggle', 'open-add-fav', 'cursor', 'profiles:data', 'shot:done', 'perm:ask', 'perm:close', 'profile:result', 'profile:avatar', 'dl:show', 'panel:autoclose', 'pw:offer', 'pw:close', 'pw:result', 'rail:avail']);
+const RECV = new Set(['state', 'focus-address', 'peek', 'rail:hot', 'favs:hot', 'panel:toggle', 'open-add-fav', 'cursor', 'profiles:data', 'shot:done', 'perm:ask', 'perm:close', 'profile:result', 'profile:avatar', 'dl:show', 'dl:toggle', 'panel:autoclose', 'pw:offer', 'pw:close', 'pw:result', 'rail:avail']);
 
 contextBridge.exposeInMainWorld('host', {
   platform: process.platform,
