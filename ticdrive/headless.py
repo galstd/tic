@@ -17,7 +17,8 @@ except ImportError:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "telethon", "wsgidav", "cheroot", "pillow"],
                    stdout=sys.stderr, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 import tgdrive, web
-from telethon import TelegramClient, errors
+from telethon import TelegramClient, errors, utils
+from telethon.tl.functions.channels import CreateChannelRequest
 from telethon.sessions import StringSession
 
 class Telegram(tgdrive.Telegram):
@@ -31,10 +32,36 @@ class Telegram(tgdrive.Telegram):
         emit(ev="session", s=self.client.session.save())
         store = tgdrive.DATA / "config.json"
         chat = json.loads(store.read_text()) if store.exists() else {}
-        self.chat = run(self._channel(chat))
+        self.chat = self.storage(run, chat)
         store.write_text(json.dumps(chat))
         self.media, self.slots = {}, asyncio.Semaphore(6)
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
+
+    def storage(self, run, chat):
+        """Tentukan tempat simpan: pilihan lama, channel yang sudah ada, atau buat sesuai pilihan."""
+        me = lambda: run(self.client.get_input_entity("me"))
+        if chat.get("saved"): return me()
+        if "chat_id" in chat: return run(self._channel(chat))
+        choice, error = cfg.get("storage"), ""
+        if choice != "saved":
+            for d in run(self.client.get_dialogs()):
+                if (d.is_channel or d.is_group) and d.name == "TGDrive Storage":
+                    chat["chat_id"] = d.id
+                    return d.input_entity
+        while True:
+            choice = choice or self.ask("storage", error)
+            try:
+                if choice == "saved":
+                    chat["saved"] = True
+                    return me()
+                if choice == "channel": return run(self._channel(chat))
+                if choice == "group":
+                    res = run(self.client(CreateChannelRequest("TGDrive Storage", "Penyimpanan TGDrive", megagroup=True)))
+                    chat["chat_id"] = utils.get_peer_id(res.chats[0])
+                    return run(self.client.get_input_entity(res.chats[0]))
+            except errors.RPCError as e:
+                error = "Telegram menolak membuat channel/grup: akun dibatasi. Pilih Pesan Tersimpan." if "spam" in str(e).lower() else str(e)
+            choice = None
 
     def ask(self, what, error=""):
         emit(ev="need", what=what, error=error)

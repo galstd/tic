@@ -166,7 +166,7 @@ input[type=range]{flex:1;min-width:0;accent-color:#c98bb8;height:16px}
       <div class="lbl">Tab samping</div>
       <div class="seg" id="segTabs"><button data-v="auto">Auto-hide</button><button data-v="always">Selalu</button><button data-v="hidden">Sembunyi</button></div>
       <div class="card">
-        <div class="row"><span class="grow">Detektor video<div class="sub">Tab di kanan saat ada video</div></span><button class="tg" id="tgVdl"></button></div>
+        <div class="row"><span class="grow">Detektor video<div class="sub">Tombol di bilah atas saat ada video</div></span><button class="tg" id="tgVdl"></button></div>
         <div class="row"><span class="grow">Paksa klik kanan</span><button class="tg" id="tgForce"></button></div></div>
       <div class="card"><div class="row"><span class="grow">Ikon TicDrive<div class="sub">Tampilkan cloud di bar samping</div></span><button class="tg" id="tgDrive"></button></div></div>
       <div class="lbl">Tidurkan tab latar belakang</div>
@@ -825,7 +825,7 @@ function dlRow(d) {
   el.className = 'dr';
   el.innerHTML = '<div class="dn"><span class="nm"></span><button class="ib2 b-tg"></button><button class="ib2 b-rv" title="Tampilkan di folder"></button><button class="ib2 b-x"></button></div><div class="bar"><i></i></div><div class="ds"></div>';
   el.querySelector('.b-rv').innerHTML = UI.icon('folderopen');
-  el.querySelector('.b-tg').onclick = () => host.send(el._d.state === 'paused' ? 'dl:resume' : 'dl:pause', d.id);
+  el.querySelector('.b-tg').onclick = () => host.send(el._d.state === 'progress' ? 'dl:pause' : 'dl:resume', d.id);
   el.querySelector('.b-rv').onclick = () => host.send('dl:reveal', d.id);
   el.querySelector('.b-x').onclick = () => host.send(el._d.state === 'progress' || el._d.state === 'paused' ? 'dl:cancel' : 'dl:remove', d.id);
   el.addEventListener('click', (e) => { if (el._d.state === 'done' && !e.target.closest('button')) host.send('dl:open', d.id); });
@@ -851,10 +851,10 @@ function renderDl() {
     const nm = el.querySelector('.nm'); nm.textContent = d.name; nm.title = d.name;
     el.querySelector('.bar i').style.width = pct + '%';
     el.querySelector('.bar').style.display = live ? '' : 'none';   // selesai/batal/gagal: tanpa garis loading
-    const tg = el.querySelector('.b-tg'); tg.style.display = live ? '' : 'none';
-    tg.innerHTML = UI.icon(d.state === 'paused' ? 'play' : 'pause'); tg.title = d.state === 'paused' ? 'Lanjutkan' : 'Jeda';
+    const tg = el.querySelector('.b-tg'); tg.style.display = (live || d.resumable) && !d.external ? '' : 'none';
+    tg.innerHTML = UI.icon(d.state === 'progress' ? 'pause' : 'play'); tg.title = d.state === 'progress' ? 'Jeda' : 'Lanjutkan';
     el.querySelector('.b-rv').style.display = d.state === 'done' ? '' : 'none';
-    const x = el.querySelector('.b-x'); x.innerHTML = UI.icon('close'); x.title = live ? 'Batalkan' : 'Hapus dari daftar';
+    const x = el.querySelector('.b-x'); x.style.display = d.external && live ? 'none' : ''; x.innerHTML = UI.icon('close'); x.title = live ? 'Batalkan' : 'Hapus dari daftar';
     let t;
     if (d.state === 'progress') t = (d.total ? pct + '% · ' + fmtB(d.received) + ' / ' + fmtB(d.total) : fmtB(d.received)) + (d.speed ? ' · ' + fmtB(d.speed) + '/s' : '') + (d.multi ? ' · multi-koneksi' : '');
     else if (d.state === 'paused') t = 'Dijeda · ' + fmtB(d.received) + (d.total ? ' / ' + fmtB(d.total) : '');

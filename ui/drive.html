@@ -3,7 +3,7 @@
 <style>
 body{margin:0;height:100vh;display:grid;place-items:center;background:#141014;color:#f6eef4;font:14px system-ui}
 main{width:min(360px,88vw)}h1{font-size:20px}p{color:#b3a4ae;line-height:1.5}
-input,button{box-sizing:border-box;width:100%;margin-top:10px;padding:11px 13px;border-radius:10px;border:1px solid #4a3a45;background:#1f181e;color:inherit;font:inherit}
+input,select,button{box-sizing:border-box;width:100%;margin-top:10px;padding:11px 13px;border-radius:10px;border:1px solid #4a3a45;background:#1f181e;color:inherit;font:inherit}
 button{background:#422f3e;cursor:pointer}[hidden]{display:none}
 </style>
 <main>
@@ -12,7 +12,10 @@ button{background:#422f3e;cursor:pointer}[hidden]{display:none}
 <input id="api_id" placeholder="api_id" inputmode="numeric">
 <input id="api_hash" placeholder="api_hash" type="password">
 <input id="phone" placeholder="Nomor HP (+62...)">
+<select id="storage"><option value="saved">Simpan di Pesan Tersimpan (paling mudah)</option><option value="channel">Buat channel pribadi</option><option value="group">Buat grup pribadi</option></select>
 <button id="go">Hubungkan</button></div>
+<div id="pick" hidden><button data-s="saved">Pesan Tersimpan</button><button data-s="channel">Channel pribadi</button><button data-s="group">Grup pribadi</button></div>
+<button id="install" hidden>Pasang Python &amp; komponen otomatis</button>
 <div id="ask" hidden><input id="val"><button id="ok">Lanjut</button></div>
 <button id="retry" hidden>Coba lagi</button>
 <button id="reset" hidden>Ganti akun / API</button>
@@ -21,15 +24,21 @@ button{background:#422f3e;cursor:pointer}[hidden]{display:none}
 const $ = (id) => document.getElementById(id);
 const label = { phone: 'Nomor HP (+62...)', code: 'Kode dari aplikasi Telegram', password: 'Password 2FA' };
 drive.on((m) => {
-  $('setup').hidden = m.ev !== 'setup'; $('ask').hidden = m.ev !== 'need';
+  const picking = m.ev === 'need' && m.what === 'storage';
+  $('setup').hidden = m.ev !== 'setup'; $('ask').hidden = m.ev !== 'need' || picking; $('pick').hidden = !picking;
+  $('install').hidden = m.ev !== 'nopython';
+  if (picking) { $('msg').textContent = m.msg || 'Simpan file di mana?'; $('reset').hidden = false; return; }
+  if (m.ev === 'nopython') { $('retry').hidden = $('reset').hidden = true; $('msg').textContent = m.msg || 'TicDrive butuh Python. Klik sekali, semuanya dipasang otomatis (perlu internet).'; return; }
   $('retry').hidden = m.ev !== 'error'; $('reset').hidden = !['need', 'error'].includes(m.ev);
   if (m.ev === 'setup') $('msg').textContent = m.msg || 'Isi API dari my.telegram.org (menu API development tools). Disimpan terenkripsi di komputer ini.';
   else if (m.ev === 'need') { $('msg').textContent = m.msg || 'Masukkan ' + label[m.what]; $('val').value = ''; $('val').type = m.what === 'password' ? 'password' : 'text'; $('val').placeholder = label[m.what]; $('val').focus(); }
   else $('msg').textContent = m.msg;
 });
-$('go').onclick = () => drive.send('setup', { api_id: $('api_id').value.trim(), api_hash: $('api_hash').value.trim(), phone: $('phone').value.replace(/[^+\d]/g, '') });
+$('go').onclick = () => drive.send('setup', { api_id: $('api_id').value.trim(), api_hash: $('api_hash').value.trim(), phone: $('phone').value.replace(/[^+\d]/g, ''), storage: $('storage').value });
 $('ok').onclick = () => { if ($('val').value) { drive.send('answer', $('val').value); $('ask').hidden = true; $('msg').textContent = 'Memeriksa...'; } };
 $('val').onkeydown = (e) => { if (e.key === 'Enter') $('ok').click(); };
+$('install').onclick = () => { $('install').hidden = true; drive.send('install'); };
+for (const b of $('pick').children) b.onclick = () => { $('pick').hidden = true; $('msg').textContent = 'Menyiapkan...'; drive.send('answer', b.dataset.s); };
 $('retry').onclick = () => drive.send('ready');
 $('reset').onclick = () => drive.send('reset');
 drive.send('ready');

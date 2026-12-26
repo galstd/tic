@@ -1,0 +1,45 @@
+<!doctype html><html lang="id"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;font:12px system-ui;color:#f6eef4;background:#1d171c;border:1px solid #4a3a45;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;user-select:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;font-weight:600;font-size:13px}
+#list{overflow-y:auto;padding:0 8px 8px}
+.it{background:#281f26;border-radius:11px;padding:8px;margin-top:6px}
+.top{display:flex;gap:9px}.th{width:96px;height:54px;border-radius:7px;background:#3a2c36 center/cover;display:grid;place-items:center;font-size:18px;flex:none;color:#f0a8c3}
+.in{min-width:0;flex:1}.t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.m{color:#b9a9b4;margin-top:3px}
+.u{color:#8f7f8a;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.u:hover{color:#f0a8c3}
+.act{display:flex;gap:6px;margin-top:8px}
+button,select{font:inherit;color:inherit;border:0;border-radius:8px;padding:6px 9px;background:#3a2c36;cursor:pointer;min-width:0}
+button.p{background:#a8527a;font-weight:600;flex:1}button:disabled{opacity:.4;cursor:default}select{flex:1.2}#x{background:none;font-size:15px;padding:0 6px}
+</style>
+<header><span>Video di halaman ini</span><button id="x" title="Tutup">×</button></header><div id="list"></div>
+<script>
+const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
+const act = (a) => host.send('vp:act', a);
+document.getElementById('x').onclick = () => act({ act: 'close' });
+onkeydown = (e) => { if (e.key === 'Escape') act({ act: 'close' }); };
+host.on('vp:data', (items) => {
+  const list = document.getElementById('list'); list.textContent = '';
+  if (!items.length) list.append(el('div', 'it', 'Belum ada video. Putar videonya dulu.'));
+  items.forEach((it, i) => {
+    const card = el('div', 'it'), top = el('div', 'top'), th = el('div', 'th', it.thumb ? '' : '▶'), info = el('div', 'in');
+    if (it.thumb) th.style.backgroundImage = 'url("' + it.thumb + '")';
+    const meta = el('div', 'm', it.meta), url = el('div', 'u', it.url || 'Link tidak tersedia');
+    url.title = 'Klik untuk salin link asli';
+    url.onclick = () => { if (it.url) { act({ act: 'copy', i }); url.textContent = 'Link disalin ✓'; } };
+    info.append(el('div', 't', it.title), meta, url); top.append(th, info);
+    const row = el('div', 'act'); let sel = null;
+    if (it.qualities.length > 1) {
+      sel = el('select');
+      it.qualities.forEach((q, n) => { const o = el('option', '', q.label + (q.size ? ' · ' + q.size : '')); o.value = n; sel.append(o); });
+      sel.value = it.def; row.append(sel);
+    }
+    const get = el('button', 'p', 'Download'), open = el('button', '', 'Tab baru');
+    get.disabled = it.drm; open.disabled = !it.canOpen;
+    get.onclick = () => act({ act: 'get', i, q: sel ? Number(sel.value) : null });
+    open.onclick = () => act({ act: 'open', i });
+    row.append(get, open); card.append(top, row); list.append(card);
+  });
+});
+host.send('vp:ready');
+</script></html>

@@ -18,19 +18,38 @@ function save(d) {
   fs.writeFileSync(secretFile(), safeStorage.encryptString(JSON.stringify(d)));
 }
 function ui(ev, msg, extra) { if (view) view.webContents.send('drive:state', { ev, msg, ...extra }); }
+// Python yang komponennya lengkap; dicari juga di folder pasang (PATH belum tentu segar setelah dipasang).
 function python() {
-  for (const [cmd, pre] of [['py', ['-3']], ['python', []], ['python3', []]]) {
-    if (spawnSync(cmd, [...pre, '-c', 'import sys'], { windowsHide: true }).status === 0) return [cmd, pre];
+  const local = process.env.LOCALAPPDATA || '';
+  const found = [];
+  for (const [root, re] of [[path.join(local, 'Programs', 'Python'), /^Python3/], [path.join(local, 'Python'), /^pythoncore-3/], [process.env.ProgramFiles || '', /^Python3/]]) {
+    try { for (const d of fs.readdirSync(root)) if (re.test(d)) found.push([path.join(root, d, 'python.exe'), []]); } catch { /* tidak ada */ }
   }
-  return null;
+  const test = 'import sys,importlib.util as u;sys.exit(0 if all(u.find_spec(m) for m in ("telethon","wsgidav","cheroot","PIL")) else 1)';
+  return [['py', ['-3']], ['python', []], ...found, ['python3', []]]
+    .find(([cmd, pre]) => spawnSync(cmd, [...pre, '-c', test], { windowsHide: true, timeout: 15000 }).status === 0) || null;
+}
+
+let installing = false;
+function install() {
+  if (installing) return;
+  installing = true;
+  ui('info', 'Menyiapkan pemasangan...');
+  let last = '';
+  const p = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(code(), 'setup.ps1')], { windowsHide: true });
+  p.stdout.on('data', (d) => { last = String(d).trim().split(/\r?\n/).pop() || last; ui('info', last); });
+  const done = (ok) => { if (!installing) return; installing = false; if (ok) start(); else ui('nopython', last || 'Pemasangan gagal.'); };
+  p.on('error', () => done(false));
+  p.on('exit', (c) => done(c === 0));
 }
 
 async function start() {
   const cfg = load();
-  if (proc) return;
+  if (proc || installing) return;
   if (!cfg) return ui('setup');
   const py = python();
-  if (!py) return ui('error', 'Python 3 belum terpasang. Pasang dari python.org lalu coba lagi.');
+  if (!py) return ui('nopython');
+  let lastError = '';
   ui('info', 'Menghubungkan ke Telegram...');
   const key = crypto.randomBytes(24).toString('hex');
   await session.fromPartition(PART).cookies.set({ url: `http://127.0.0.1:${PORT}`, name: 'tic', value: key, sameSite: 'lax' });
@@ -54,10 +73,11 @@ async function start() {
       if (m.ev === 'session') save({ ...cfg, session: m.s });
       else if (m.ev === 'ready') { ready = true; if (view) view.webContents.loadURL(`http://127.0.0.1:${PORT}/`); }
       else if (m.ev === 'status') { if (!visible && !m.busy && m.idle > IDLE && Date.now() - hiddenAt > IDLE * 1000) sleep(); }
+      else if (m.ev === 'error') { lastError = m.msg; ui('error', lastError); }
       else if (m.ev) ui(m.ev, m.msg || m.error, { what: m.what });
     }
   });
-  const gone = () => { if (p === proc) { proc = null; ready = false; ui('error', 'TicDrive berhenti. Cek log.txt di folder data TicDrive.'); } };
+  const gone = () => { if (p === proc) { proc = null; ready = false; ui('error', lastError || 'TicDrive berhenti. Cek log.txt di folder data TicDrive.'); } };
   p.on('exit', gone); p.on('error', gone);
 }
 
@@ -97,11 +117,15 @@ function init(h) {
   ipcMain.on('drive:ready', (e) => { if (local(e)) { if (ready) view.webContents.loadURL(`http://127.0.0.1:${PORT}/`); else start(); } });
   ipcMain.on('drive:setup', (e, d) => {
     if (!local(e) || !d || !/^\d+$/.test(d.api_id) || !/^[0-9a-f]{32}$/i.test(d.api_hash) || !d.phone) return ui('setup', 'Periksa lagi api_id (angka), api_hash (32 karakter), dan nomor HP.');
-    save({ api_id: d.api_id, api_hash: d.api_hash, phone: d.phone });
+    save({ api_id: d.api_id, api_hash: d.api_hash, phone: d.phone, storage: ['saved', 'channel', 'group'].includes(d.storage) ? d.storage : 'saved' });
     start();
   });
+  ipcMain.on('drive:install', (e) => { if (local(e)) install(); });
   ipcMain.on('drive:answer', (e, v) => { if (local(e) && proc) proc.stdin.write(JSON.stringify({ value: String(v) }) + '\n'); });
-  ipcMain.on('drive:reset', (e) => { if (local(e)) { stop(); fs.rmSync(secretFile(), { force: true }); ui('setup'); } });
+  ipcMain.on('drive:reset', (e) => { if (local(e)) { stop(); fs.rmSync(secretFile(), { force: true });
+    // daftar file milik akun lama disisihkan agar tidak tercampur dengan akun baru
+    try { for (const f of fs.readdirSync(home())) if (f === 'config.json' || /\.db(-wal|-shm)?$/.test(f)) fs.renameSync(path.join(home(), f), path.join(home(), Date.now() + '-' + f + '.lama')); } catch { /* sedang dipakai */ }
+    ui('setup'); } });
   setInterval(() => { if (proc && ready && !visible) proc.stdin.write('status\n'); }, 30000);
   app.on('will-quit', stop);
 }

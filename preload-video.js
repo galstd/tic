@@ -215,12 +215,13 @@ try {
     function apply() {
       if (!host) return;
       const has = cfg.on && items.length > 0;
-      const s = !has ? 'hidden' : open ? 'open' : (hover || flash || drag) ? 'pill' : 'peek';
+      const s = 'hidden';   // tombolnya ada di bilah atas
       tab.dataset.s = s;
       panel.hidden = !(open && has);
       badge.textContent = String(items.length);
       cntEl.textContent = items.length ? '(' + items.length + ')' : '';
       layout();
+      Object.assign(panel.style, { top: '8px', bottom: 'auto', right: '8px', maxHeight: 'calc(100vh - 16px)' });
     }
     function idle() { clearTimeout(idleT); idleT = setTimeout(() => { hover = false; apply(); }, 3500); }
     function pop() { flash = true; clearTimeout(flashT); flashT = setTimeout(() => { flash = false; apply(); }, 5000); apply(); }
@@ -288,13 +289,13 @@ try {
       if (q && q.length > 1) {
         const s = document.createElement('select');
         q.forEach((o, i) => { const op = document.createElement('option'); op.value = String(i); op.textContent = o.label; s.appendChild(op); });
-        s.value = String(sel.get(it.id) || 0);
+        s.value = String(sel.get(it.id) ?? Math.max(0, qcache.get(it.id).findIndex((q) => q.def)));
         s.onchange = () => sel.set(it.id, Number(s.value));
         mid.append(s);
       }
       const b = mk('button', 'dl', it.kind === 'drm' ? 'Terkunci' : busy.has(it.id) ? 'Berjalan…' : it.kind === 'blob' || it.kind === 'unknown' ? 'Coba unduh' : 'Unduh');
       b.disabled = it.kind === 'drm' || busy.has(it.id);
-      b.onclick = () => { busy.add(it.id); prog.set(it.id, 'Memulai…'); sig = ''; render(); ipcRenderer.send('vdl:dl', { id: it.id, q: sel.get(it.id) || 0 }); };
+      b.onclick = () => { busy.add(it.id); prog.set(it.id, 'Memulai…'); sig = ''; render(); ipcRenderer.send('vdl:dl', { id: it.id, q: sel.get(it.id) }); };
       r.append(ico, mid, b);
       return r;
     }
@@ -307,6 +308,7 @@ try {
     }
     return {
       cfgChanged() { if (host) apply(); },
+      toggle() { open = !open; apply(); },
       setList(list) {
         build();
         const prev = items.length;
@@ -332,6 +334,7 @@ try {
   const ui = TOP ? makeUi() : null;
   if (TOP) {
     ipcRenderer.on('vdl:list', (_e, list) => ui.setList(list));
+    ipcRenderer.on('vdl:open', () => ui.toggle());
     ipcRenderer.on('vdl:prog', (_e, p) => ui.setProg(p));
     ipcRenderer.on('vdl:toast', (_e, m) => ui.toast(String(m).slice(0, 220)));
   }

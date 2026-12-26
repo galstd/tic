@@ -134,6 +134,8 @@ html.locked #lock{display:block}
 #tip{position:absolute;top:36px;left:0;transform:translateX(-50%);padding:5px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;
   background:rgba(var(--accent-rgb),.96);box-shadow:0 2px 10px rgba(0,0,0,.35);opacity:0;transition:opacity .15s}
 #tip.on{opacity:1}
+#vd[hidden]{display:none}
+#vd{color:#f0a8c3;right:calc(var(--pr) + 88px + var(--mw,0px))}   /* kiri tombol split, ikut geser saat ada media */
 </style>
 </head>
 <body>
@@ -149,6 +151,7 @@ html.locked #lock{display:block}
   <button class="ib fade" id="pin"></button>
   <div class="pins" id="pins"></div>
   <div class="title fade"><span id="title"></span></div>
+  <button class="ss sp" id="vd" title="Video terdeteksi" hidden></button>
   <button class="ss sp" id="sp" title="Split layar 50:50 (Ctrl+klik kanan pada tautan: panel HP)"></button>
   <button class="ss" id="ss" title="Screenshot halaman (Ctrl+Shift+S)"></button>
   <button class="pf" id="pf" title="Profil"></button>
@@ -367,6 +370,10 @@ host.on('shot:done', () => {
 });
 
 /* ================= split ================= */
+const vdBtn = $('#vd');
+vdBtn.innerHTML = UI.icon('download');
+vdBtn.onclick = () => host.send('vdl:open');
+host.on('state', (st) => { vdBtn.hidden = !st.videos; });
 const spBtn = $('#sp');
 spBtn.innerHTML = UI.icon('split');
 spBtn.onclick = () => host.send('split:toggle');

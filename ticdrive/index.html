@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Tic Drive</title>
+<title>GAL Drive</title>
 <link rel="icon" href="/tic-drive.png">
 <style>
 :root{
@@ -220,11 +220,11 @@ button.ava:hover{border-color:var(--tint)}
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><img src="/tic-drive.png" alt=""><span class="dname">Tic Drive</span></div>
+    <div class="brand"><img src="/tic-drive.png" alt=""><span class="dname">GAL Drive</span></div>
     <nav id="nav"></nav>
     <div class="store"><h4>Storage</h4><div class="sbar"><i id="sfill"></i></div><div class="sline"><span id="stxt">…</span><b id="spct"></b></div></div>
-    <div class="mascot"></div>
-    <div class="studio"><div class="logo" id="logo2"></div><div><b class="dname">Tic Drive</b><small>Powered by Tic Drive.</small></div></div>
+    <div class="mascot"><img src="/marin.webp" alt="" draggable="false"></div>
+    <div class="studio"><div class="logo" id="logo2"></div><div><b class="dname">GAL Drive</b><small>Made with purpose. © 2026</small></div></div>
   </aside>
   <div class="main">
     <header class="top">
@@ -342,7 +342,7 @@ const PAGE = 100, TW = 288, IMG_MAX = 8 * 1048576, MAXJ = 4;
 let cur = '/', items = [], meta = new Map(), sel = new Set(), last = null, page = 0, view = 'grid', thumbMode = 'all';
 const thumbMeta = new Map();
 const updTstSafe = () => updTst();
-let route = {name: 'home'}, data = null, stars = new Set(), sortKey = 'name', typeF = 'all', picked = false, closed = false, userName = 'Tic User';
+let route = {name: 'home'}, data = null, stars = new Set(), sortKey = 'name', typeF = 'all', picked = false, closed = false, userName = 'Galang';
 try { view = localStorage.getItem('gal-view') === 'list' ? 'list' : 'grid'; userName = localStorage.getItem('gal-name') || userName; } catch (e) {}
 /* ============ CACHE (IndexedDB) ============
    - thumbnail kecil per file  -> DB "galdrive"
@@ -607,7 +607,7 @@ $('#nav').innerHTML = NAV.map(([id, ic, label]) => `<button class="navi" data-go
 let ui = {banner: 0, avatar: 0};
 function applyUI() {
   userName = ui.user || userName;
-  const drive = ui.drive || 'Tic Drive';
+  const drive = ui.drive || 'GAL Drive';
   document.title = drive;
   document.querySelectorAll('.dname').forEach(el => { el.textContent = drive; el.title = drive; });
   $('#ava').textContent = userName[0].toUpperCase();
@@ -1053,7 +1053,7 @@ $('#pickImg').onchange = async e => {
 $('#ava').onclick = e => {
   e.stopPropagation(); $('#notif').hidden = true;
   const r = e.currentTarget.getBoundingClientRect();
-  const m = [['Ganti nama kamu', () => changeText('user', 'Nama kamu', userName)], ['Ganti nama drive', () => changeText('drive', 'Nama drive', ui.drive || 'Tic Drive')], '-',
+  const m = [['Ganti nama kamu', () => changeText('user', 'Nama kamu', userName)], ['Ganti nama drive', () => changeText('drive', 'Nama drive', ui.drive || 'GAL Drive')], '-',
     ['Ganti foto header', () => chooseImage('banner')], ['Ganti foto profil', () => chooseImage('avatar')]];
   if (ui.banner) m.push(['Header bawaan', () => setImage('banner', '')]);
   if (ui.avatar) m.push(['Hapus foto profil', () => setImage('avatar', '')]);
@@ -1156,7 +1156,7 @@ addEventListener('keydown', e => {
 
 applyUI(); load(true);
 api('/api/ui').then(async j => {
-  if (!j.user && userName !== 'Tic User') j = await uiPost('/api/ui', {user: userName});   // pindahkan nama lama
+  if (!j.user && userName !== 'Galang') j = await uiPost('/api/ui', {user: userName});   // pindahkan nama lama
   ui = j; applyUI(); render();
 }).catch(() => {});
 </script>

@@ -6,6 +6,7 @@ const { Profiles } = require('./profiles');
 const { Downloads, uniquePath, safeName, RISKY } = require('./downloads');
 const streamdl = require('./streamdl');
 const ticdrive = require('./ticdrive');
+const videopop = require('./videopop');
 const { isWebApp } = require('./webapps');
 const { Passwords, csvToCreds } = require('./passwords');
 const path = require('path');
@@ -346,6 +347,7 @@ function broadcast() {
     }),
     activeId,
     driveOn: !!ticdrive.view(),
+    videos: settings.videoDl === false ? 0 : (vm.get((tabs.get(activeId) && tabs.get(activeId).view) ? tabs.get(activeId).view.webContents.id : -1)?.list?.size || 0),
     canGoBack: !!wc && wc.navigationHistory.canGoBack(),
     settings,
     favorites,
@@ -708,6 +710,7 @@ function activate(id) {
   const t = tabs.get(id);
   if (!t) return;
   ticdrive.hide();
+  videopop.close();
   if (split && split.id === id) endSplit();   // tab panel kanan dipilih: jadikan tab utama
   const prev = tabs.get(activeId);
   if (prev && prev !== t) { prev.lastActive = Date.now(); if (prev.view) win.contentView.removeChildView(prev.view); }
@@ -1026,6 +1029,38 @@ ipcMain.on('nav:go', (e, text) => {
   if (!isUi(e) || typeof text !== 'string' || !text.trim()) return;
   navigate(normalizeInput(text), false);
 });
+ipcMain.on('vdl:open', (e) => { if (isUi(e)) videopop.toggle(); });
+const mb = (b) => (b > 0 ? (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1048576)) + ' MB') : '');
+const videoHost = {
+  top: TOP_H,
+  win: () => win,
+  source: () => { const t = tabs.get(activeId); return t && t.view ? { wc: t.view.webContents, list: [...(vm.get(t.view.webContents.id)?.list?.values() || [])] } : null; },
+  async describe(it) {
+    const wc = tabs.get(activeId).view.webContents, stream = it.kind === 'hls' || it.kind === 'dash';
+    let qs = [];
+    if (stream) { try { qs = await Promise.race([streamdl.listQualities(wc.session, it.url, isHttp(it.page) ? it.page : undefined), new Promise((r) => setTimeout(() => r([]), 4000))]); } catch { /* tanpa pilihan */ } }
+    const qualities = qs.map((q) => ({ label: q.label.split(' · ')[0], size: q.bw && it.dur ? '±' + mb(q.bw * it.dur / 8) : '' }));
+    const def = Math.max(0, qs.findIndex((q) => q.def));
+    const size = mb(it.size) || (qualities[def] && qualities[def].size) || 'ukuran belum diketahui';
+    const dur = it.dur ? Math.floor(it.dur / 60) + ':' + String(Math.floor(it.dur % 60)).padStart(2, '0') : '';
+    return { source: it, title: String(it.title || 'Video'), url: isHttp(it.url) ? it.url : '', drm: it.kind === 'drm', qualities, def,
+      meta: it.kind === 'drm' ? 'DRM, tidak bisa diunduh' : [size, dur, it.h ? it.h + 'p' : ''].filter(Boolean).join(' · '),
+      canOpen: isHttp(it.url) && (it.kind === 'file' || it.kind === 'hls') };
+  },
+  open(it) {   // tab baru yang hanya berisi videonya
+    const t = tabs.get(createTab('about:blank'));
+    if (t && t.view) t.view.webContents.loadURL(it.url, isHttp(it.page) ? { httpReferrer: it.page } : {}).catch(() => {});
+  },
+  get(it, q) {
+    const t = tabs.get(activeId);
+    if (!t || !t.view) return;
+    const wc = t.view.webContents, say = (x) => { try { wc.mainFrame.send('vdl:toast', x); } catch { /* abaikan */ } };
+    if (it.kind === 'file') { try { wc.downloadURL(it.url, { headers: isHttp(it.page) ? { Referer: it.page } : {} }); } catch { wc.downloadURL(it.url); } }
+    else if (it.kind === 'hls' || it.kind === 'dash') runStream(wc, { url: it.url, page: it.page, title: it.title, pick: q }, { progress: () => {}, say });
+    else { try { it.frame.send('vdl:save', it.dk); } catch { say('Video ini sudah tidak ada di halaman.'); } }
+    rail.webContents.send('dl:show');
+  },
+};
 ipcMain.on('drive:toggle', (e) => { if (isUi(e)) ticdrive.toggle(); });
 ipcMain.on('nav:back', (e) => { if (isUi(e)) goBack(); });
 ipcMain.on('nav:forward', (e) => { if (isUi(e)) goForward(); });
@@ -1819,6 +1854,7 @@ function scheduleList(wcId) {
     if (!t) { vm.delete(wcId); return; }
     const list = settings.videoDl === false ? [] : buildList(wcId);
     s.list = new Map(list.map((x) => [x.id, x]));
+    push();
     const pub = list.map(({ id, kind, title, ext, w, h, dur, size }) => ({ id, kind, title, ext, w: w || 0, h: h || 0, dur: dur || 0, size: size || 0 }));
     try { t.view.webContents.mainFrame.send('vdl:list', pub); } catch { /* frame belum siap */ }
   }, 250);
@@ -1843,19 +1879,31 @@ async function runStream(wc, { url, page, title, pick }, { progress, say }) {
   streamJobs.add(key);
   const dir = app.getPath('downloads');
   const name = safeName(String(title || '').trim() || hostOfUrl(String(page || url)) || 'video').slice(0, 80);
-  let last = 0;
+  let last = 0, seen = 0;
+  const row = dl.external(name + '.mp4');
   try {
-    const files = await streamdl.downloadStream(wc.session, url, {
+    let files = await streamdl.downloadStream(wc.session, url, {
       referer: typeof page === 'string' && isHttp(page) ? page : undefined, pick,
+      cache: path.join(app.getPath('userData'), 'seg-cache'),
       target: (tag, ext) => uniquePath(dir, name + tag + ext),
-      progress: (p) => { const now = Date.now(); if (now - last > 1200) { last = now; progress('Mengunduh streaming… ' + Math.round(p * 100) + '%'); } },
+      progress: (p, bytes) => {
+        row.update(p, bytes);
+        const now = Date.now(); if (now - last <= 1200) return;
+        const speed = last ? ' · ' + ((bytes - seen) / 1048576 / ((now - last) / 1000)).toFixed(1) + ' MB/s' : '';
+        last = now; seen = bytes; progress('Mengunduh… ' + Math.round(p * 100) + '%' + speed);
+      },
     });
+    progress('Mengubah ke MP4…');
+    files = await streamdl.toMp4(files, uniquePath(dir, name + '.mp4'));
+    row.remove();
+    for (const f of files) dl.addFile(f);
     say('Selesai: ' + files.map((f) => path.basename(f)).join(', ') + ' (folder Unduhan)');
     progress('Selesai: ' + files.map((f) => path.basename(f)).join(', '));
     try { shell.showItemInFolder(files[0]); } catch { /* abaikan */ }
     return true;
   } catch (err) {
-    const m = 'Gagal: ' + (err && err.user ? err.message : 'streaming ini tidak bisa diunduh.');
+    row.fail();
+    const m = 'Gagal: ' + (err && err.user ? err.message : 'unduhan terhenti. Klik Unduh lagi untuk melanjutkan.');
     say(m); progress(m);
     return false;
   } finally { streamJobs.delete(key); }
@@ -1867,7 +1915,7 @@ ipcMain.on('vdl:stream', (e, d) => {   // dari menu klik kanan / elemen blob: al
   let url = typeof d.url === 'string' && /^https?:\/\//i.test(d.url) && /\.(m3u8|mpd)(\?|#|$)/i.test(d.url) ? d.url : '';
   if (!url) { const m = latestManifest(vmOf(wc.id)); url = m ? m.url : ''; }
   if (!url) return say('Alamat streaming video ini tidak ditemukan. Putar videonya beberapa detik dulu, lalu coba lagi.');
-  runStream(wc, { url, page: d.page, title: d.title, pick: 0 }, { progress: say, say });
+  runStream(wc, { url, page: d.page, title: d.title }, { progress: say, say });
 });
 ipcMain.handle('vdl:q', async (e, id) => {
   const t = senderTab(e), s = t && vm.get(e.sender.id), it = s && s.list.get(String(id));
@@ -1889,7 +1937,7 @@ ipcMain.on('vdl:dl', async (e, d) => {
     return prog('Dikirim ke daftar Unduhan', true);
   }
   if (it.kind === 'hls' || it.kind === 'dash') {
-    await runStream(wc, { url: it.url, page: it.page, title: it.title, pick: Number(d.q) || 0 }, { progress: (p) => prog(p), say });
+    await runStream(wc, { url: it.url, page: it.page, title: it.title, pick: d.q == null ? undefined : Number(d.q) || 0 }, { progress: (p) => prog(p), say });
     return prog(undefined, true);
   }
   // blob / tidak dikenal: minta frame pemiliknya mencoba (berkas blob utuh, atau manifest dari lalu lintas jaringan)
@@ -1950,6 +1998,7 @@ if (!app.requestSingleInstanceLock()) {
     setupSession(profiles.partition(profiles.active));
 
     createWindow();
+    videopop.init(videoHost);
     ticdrive.init({
       show: () => { front(); layout(); ticdrive.view().webContents.focus(); push(); },
       hide: (v) => { if (win && !win.isDestroyed() && v) { win.contentView.removeChildView(v); push(); } },

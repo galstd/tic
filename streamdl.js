@@ -7,8 +7,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 
-const MAX_SEGS = 30000, CONC = 6, WINDOW = 24;
+const MAX_SEGS = 30000, CONC = 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const abs = (base, u) => new URL(u, base).href;
 const fail = (m) => { const e = new Error(m); e.user = true; return e; };
@@ -24,18 +25,37 @@ function makeNet(ses, referer) {
   try { if (referer) { headers.Referer = referer; headers.Origin = new URL(referer).origin; } } catch { /* abaikan */ }
   const get = async (url, range) => {
     let last;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
+      const ac = new AbortController(); let t;
+      const alive = () => { clearTimeout(t); t = setTimeout(() => ac.abort(), 10000); };
       try {
         const h = { ...headers }; if (range) h.Range = 'bytes=' + range;
-        const r = await ses.fetch(url, { headers: h });
+        alive();
+        const r = await ses.fetch(url, { headers: h, signal: ac.signal, cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return Buffer.from(await r.arrayBuffer());
-      } catch (e) { last = e; await sleep(400 * (i + 1)); }
+        if (!r.body) return Buffer.from(await r.arrayBuffer());
+        const chunks = [], reader = r.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return Buffer.concat(chunks);
+          alive(); chunks.push(Buffer.from(value)); net.bytes += value.length;
+        }
+      } catch (e) { last = e; await sleep(500 * (i + 1)); }
+      finally { clearTimeout(t); }
     }
     throw last;
   };
-  return { get, text: async (u) => (await get(u)).toString('utf8') };
+  const net = { get, bytes: 0, text: async (u) => (await get(u)).toString('utf8') };
+  return net;
 }
+
+// Pilihan bawaan: kualitas terbaik yang tidak melebihi 720p (sisi terpendek). Daftar sudah urut dari tertinggi.
+function pick720(list) {
+  if (!list.some((v) => v.w && v.h)) return 0;
+  const i = list.findIndex((v) => v.w && v.h && Math.min(v.w, v.h) <= 720);
+  return i < 0 ? list.length - 1 : i;
+}
+const size = (res) => { const [w, h] = String(res).split('x').map(Number); return { w, h }; };
 
 /* ---------------- HLS ---------------- */
 function parseMaster(text, base) {
@@ -86,33 +106,52 @@ function decrypt(buf, key, seq) {
   return Buffer.concat([d.update(buf), d.final()]);
 }
 
+// Segmen disimpan di cache; bila gagal, klik Unduh lagi melanjutkan dari segmen yang sudah ada.
 async function writeSegments(net, items, outPath, progress) {
-  // items: [{url, range, key?, seq?}], berurutan. Unduh paralel, tulis berurutan, memori dibatasi WINDOW segmen.
-  const out = fs.createWriteStream(outPath);
-  const keys = new Map(); let next = 0, written = 0, err = null; const done = new Map();
-  const getKey = async (k) => { if (!keys.has(k.uri)) keys.set(k.uri, net.get(k.uri).then((b) => { if (b.length !== 16) throw fail('Kunci enkripsi tidak valid.'); return b; })); return keys.get(k.uri); };
+  const bare = (u) => { try { return new URL(u).pathname; } catch { return u; } };   // token di query boleh berubah
+  const unique = new Set(items.map((i) => bare(i.url) + i.range)).size === items.length;
+  const id = crypto.createHash('sha1').update(items.map((i) => (unique ? bare(i.url) : i.url) + (i.range || '')).join('|')).digest('hex');
+  const dir = path.join(net.cache, id);
+  fs.mkdirSync(dir, { recursive: true });
+  const keys = new Map(); let next = 0, count = 0, err = null;
+  const getKey = (k) => { if (!keys.has(k.uri)) keys.set(k.uri, net.get(k.uri).then((b) => { if (b.length !== 16) throw fail('Kunci enkripsi tidak valid.'); return b; })); return keys.get(k.uri); };
   const worker = async () => {
     while (!err && next < items.length) {
-      if (next - written >= WINDOW) { await sleep(25); continue; }
-      const i = next++, it = items[i];
+      const i = next++, it = items[i], file = path.join(dir, String(i));
       try {
-        let b = await net.get(it.url, it.range);
-        if (it.key) b = decrypt(b, { data: await getKey(it.key), iv: it.key.iv }, it.seq);
-        done.set(i, b);
+        if (!fs.existsSync(file)) {
+          let b = await net.get(it.url, it.range);
+          if (it.key) b = decrypt(b, { data: await getKey(it.key), iv: it.key.iv }, it.seq);
+          await fs.promises.writeFile(file + '.tmp', b);
+          await fs.promises.rename(file + '.tmp', file);
+        }
+        progress(++count, items.length);
       } catch (e) { err = e; }
     }
   };
-  const pool = Array.from({ length: CONC }, worker);
-  while (written < items.length && !err) {
-    if (done.has(written)) {
-      const b = done.get(written); done.delete(written);
-      if (!out.write(b)) await new Promise((r) => out.once('drain', r));
-      written++; progress(written, items.length);
-    } else await sleep(20);
-  }
-  await Promise.allSettled(pool);
-  await new Promise((r) => out.end(r));
-  if (err) { try { fs.rmSync(outPath, { force: true }); } catch { /* abaikan */ } throw err; }
+  await Promise.all(Array.from({ length: CONC }, worker));
+  if (err) throw err;
+  const fh = await fs.promises.open(outPath, 'w');
+  try { for (let i = 0; i < items.length; i++) await fh.writeFile(await fs.promises.readFile(path.join(dir, String(i)))); }
+  finally { await fh.close(); }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// Gabungkan tanpa encode ulang menjadi MP4 biasa. Gagal: berkas asli dibiarkan.
+function toMp4(files, out) {
+  let bin;
+  try { bin = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked'); } catch { return Promise.resolve(files); }
+  const tmp = out + '.tmp.mp4';
+  const args = ['-y', ...files.flatMap((f) => ['-i', f]), '-map', '0:v:0?', '-map', files[1] ? '1:a:0?' : '0:a:0?', '-c', 'copy', '-movflags', '+faststart', tmp];
+  return new Promise((res) => {
+    const p = spawn(bin, args, { windowsHide: true, stdio: 'ignore' });
+    p.on('error', () => res(files));
+    p.on('close', (code) => {
+      if (code !== 0) { fs.rmSync(tmp, { force: true }); return res(files); }
+      for (const f of files) fs.rmSync(f, { force: true });
+      fs.renameSync(tmp, out); res([out]);
+    });
+  });
 }
 
 async function hls(net, url, text, o) {
@@ -120,7 +159,7 @@ async function hls(net, url, text, o) {
   if (/#EXT-X-STREAM-INF/.test(text)) {
     const vs = parseMaster(text, url).sort((a, b) => b.bw - a.bw);
     if (!vs.length) throw fail('Playlist tidak berisi video.');
-    const ch = vs[Math.max(0, Math.min(vs.length - 1, Number(o.pick) || 0))];
+    const ch = vs[Math.max(0, Math.min(vs.length - 1, o.pick ?? pick720(vs.map((v) => size(v.res)))))];
     mediaUrl = ch.url; audioUrl = ch.audio;
     text = await net.text(mediaUrl);
   }
@@ -202,7 +241,8 @@ async function dash(net, url, xml, o) {
     }
     return l.sort((a, b) => (Number(b.rep.a.bandwidth) || 0) - (Number(a.rep.a.bandwidth) || 0));
   };
-  const pick = (kind) => { const l = reps(kind); return kind === 'video' ? l[Math.max(0, Math.min(l.length - 1, Number(o.pick) || 0))] : l[0]; };
+  const dim = (x) => ({ w: Number(x.rep.a.width || x.set.a.width), h: Number(x.rep.a.height || x.set.a.height) });
+  const pick = (kind) => { const l = reps(kind); return kind === 'video' ? l[Math.max(0, Math.min(l.length - 1, o.pick ?? pick720(l.map(dim))))] : l[0]; };
   const tracks = [['video', '.mp4', ''], ['audio', '.m4a', ' (audio)']].map(([k, ext, tg]) => ({ k, ext, tg, p: pick(k) })).filter((t) => t.p);
   if (!tracks.length) throw fail('Tidak ada trek video/audio yang bisa diunduh.');
   const files = [];
@@ -220,6 +260,9 @@ async function dash(net, url, xml, o) {
 /** opts: { referer, target(tag, ext) -> path, progress(0..1) }. Mengembalikan daftar berkas yang tertulis. */
 async function downloadStream(ses, url, opts) {
   const net = makeNet(ses, opts.referer);
+  net.cache = opts.cache;
+  const report = opts.progress; opts = { ...opts, progress: (p) => report(p, net.bytes) };
+  try { for (const d of fs.readdirSync(net.cache)) { const p = path.join(net.cache, d); if (Date.now() - fs.statSync(p).mtimeMs > 3 * 86400000) fs.rmSync(p, { recursive: true, force: true }); } } catch { /* belum ada */ }
   const text = await net.text(url);
   if (/^\s*#EXTM3U/.test(text)) return hls(net, url, text, opts);
   if (/<MPD\b/i.test(text)) return dash(net, url, text, opts);
@@ -232,7 +275,8 @@ async function listQualities(ses, url, referer) {
   const kb = (b) => (b ? Math.round(b / 1000) + ' kbps' : '');
   if (/^\s*#EXTM3U/.test(text)) {
     if (!/#EXT-X-STREAM-INF/.test(text)) return [];
-    return parseMaster(text, url).sort((a, b) => b.bw - a.bw).map((v) => ({ label: [v.res, kb(v.bw)].filter(Boolean).join(' · ') || 'Varian' }));
+    const vs = parseMaster(text, url).sort((a, b) => b.bw - a.bw), def = pick720(vs.map((v) => size(v.res)));
+    return vs.map((v, i) => ({ def: i === def, bw: v.bw, label: [v.res, kb(v.bw)].filter(Boolean).join(' · ') || 'Varian' }));
   }
   if (/<MPD\b/i.test(text)) {
     const period = blocks(text, 'Period')[0]; if (!period) return [];
@@ -241,8 +285,9 @@ async function listQualities(ses, url, referer) {
       const type = (s.a.contentType || r.a.contentType || '') + ' ' + (s.a.mimeType || r.a.mimeType || '');
       if (type.includes('video')) l.push({ bw: Number(r.a.bandwidth) || 0, w: r.a.width || s.a.width, h: r.a.height || s.a.height });
     }
-    return l.sort((a, b) => b.bw - a.bw).map((v) => ({ label: [v.w && v.h ? v.w + '×' + v.h : '', kb(v.bw)].filter(Boolean).join(' · ') || 'Varian' }));
+    l.sort((a, b) => b.bw - a.bw); const def = pick720(l.map((v) => ({ w: Number(v.w), h: Number(v.h) })));
+    return l.map((v, i) => ({ def: i === def, bw: v.bw, label: [v.w && v.h ? v.w + '×' + v.h : '', kb(v.bw)].filter(Boolean).join(' · ') || 'Varian' }));
   }
   return [];
 }
-module.exports = { downloadStream, listQualities, parseMedia, parseMaster };
+module.exports = { toMp4, downloadStream, listQualities, parseMedia, parseMaster };

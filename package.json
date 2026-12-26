@@ -1,7 +1,7 @@
 {
   "name": "tic",
   "productName": "Tic",
-  "version": "1.1.1",
+  "version": "1.1.3",
   "description": "Tic, browser pribadi ringan berbasis Chromium dengan tampilan liquid glass",
   "main": "main.js",
   "author": "me",
@@ -38,7 +38,8 @@
       "!**/*.md",
       "!**/*.map",
       "ticdrive.js",
-      "preload-drive.js"
+      "preload-drive.js",
+      "videopop.js"
     ],
     "artifactName": "Tic-${version}.${ext}",
     "win": {
@@ -77,9 +78,13 @@
         "from": "ticdrive",
         "to": "ticdrive"
       }
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
     ]
   },
   "dependencies": {
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "ffmpeg-static": "5.2.0"
   }
 }
