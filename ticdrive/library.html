@@ -1,0 +1,186 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Library</title>
+<style>/*TIC*/</style>
+<style>
+body{margin:0}button,select,input,textarea{font:inherit;color:inherit;cursor:pointer}a.navi,a.btn{text-decoration:none;color:var(--text)}.navi{border:0;background:none;font:inherit;cursor:pointer}.navi.on{background:var(--ac)}.navi b{margin-left:auto;font-size:11px;opacity:.7}.navi.sub{padding-left:40px}
+.lib{overflow:hidden auto;min-width:0;min-height:0;flex:1;padding-bottom:40px}.pad{padding:0 30px;min-width:0}
+.hero{position:relative;min-height:390px;display:flex;align-items:flex-end;padding:30px;background:linear-gradient(120deg,var(--ac),var(--bg)) center 25%/cover}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#100e13f2 20%,#100e1366 70%,#100e1322),linear-gradient(0deg,var(--bg),transparent 55%)}
+.hero>*{position:relative;z-index:1;max-width:620px}.hero h1{margin:10px 0;font-size:44px;line-height:1.1}.hero p{line-height:1.6;color:#d8d1dd}.info{font-size:13px;color:var(--muted);margin:4px 0}
+.acts,.bar,.chips{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.acts{margin-top:16px}.btn svg,.ep svg{flex:none}.chips{padding:16px 30px 0}.chip{background:none;cursor:pointer}.chip.on{background:var(--ac);color:#fff}
+.bar{margin:26px 0 12px}.bar h2{margin:0;font-size:18px;flex:1}.seeall{white-space:nowrap;background:none;border:0;color:var(--tint)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}.strip{display:flex;gap:14px;overflow-x:auto;padding:8px 4px 14px;scroll-snap-type:x proximity}.strip .card{width:170px;flex:none;scroll-snap-align:start}
+.card{cursor:pointer;text-align:left;padding:0;transition:transform .2s,border-color .2s}.card:hover{transform:scale(1.06);border-color:var(--tint);z-index:2}.card.sel{border-color:var(--tint)}
+.pos{aspect-ratio:2/3;background:var(--hover) center/cover;display:grid;place-items:center;color:var(--fold)}.card .t{padding:8px 10px}.card b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card small{color:var(--muted)}
+.st{font-size:11px;padding:3px 9px;border-radius:20px;background:#ffffff14}.st.matched{background:#1f4d33}.st.review{background:#6b541f}.st.unmatched{background:#5a2733}
+.eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.ep{display:flex;gap:8px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}.ep span{flex:1}.ep .btn{min-height:32px;padding:0 11px}
+.form{max-width:520px;padding:0 30px}.form label{display:block;margin:12px 0 5px;color:var(--muted)}.form input,.form select,.form textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line2)}
+dialog{color:var(--text);background:var(--side);border:1px solid var(--line2);border-radius:16px;width:min(720px,92vw)}dialog .form{padding:0}video{width:100%;max-height:70vh}
+</style>
+<div class="app">
+<aside class="side">
+ <div class="brand"><img src="/tic-drive.png" alt=""><span class="dname">TicDrive</span></div>
+ <nav id="nav"></nav>
+ <div class="store"><h4>Storage</h4><div class="sline"><span id="used">…</span></div></div>
+ <div class="mascot"><img src="/marin.webp" alt=""></div>
+</aside>
+<div class="main">
+ <header class="top"><label class="search"><input id="q" placeholder="Cari judul..." autocomplete="off"></label><span class="sp"></span><span id="msg"></span></header>
+ <div class="lib" id="lib"></div>
+</div></div>
+<dialog id="dlg"></dialog>
+<script>
+/*ICONS*/
+const I = { play: '<path d="M7 4v16l13-8z"/>', down: '<path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', movies: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 5l-2 5m8-5-2 5"/>', games: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.500 12.500h5M16 11h.01M18 14h.01"/>', set: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/>' };
+const icon = (n, size = 18) => { const t = document.createElement('template'); t.innerHTML = svg(I[n] || P[n] || '', size); return t.content.firstChild; };
+const $ = (s) => document.querySelector(s);
+for (const [ic, label, to, cls] of [['home', 'Home', '/#home'], ['folder', 'My Files', '/#files'], ['clock', 'Recent', '/#recent'], ['star', 'Starred', '/#starred'], ['movies', 'Movies', 'movies'], ['games', 'Games', 'games'], ['del', 'Trash', '/#trash'], ['set', 'Pengaturan', 'set']]) {
+  const page = to.startsWith('/'), n = document.createElement(page ? 'a' : 'button'); n.className = 'navi';
+  if (page) n.href = to; else n.dataset.v = to;
+  const s = document.createElement('span'); s.textContent = label; n.append(icon(ic, 21), s);
+  if (to === 'movies' || to === 'games') n.append(document.createElement('b'));
+  if (to === 'movies') { const h = document.createElement('div'); h.className = 'info'; h.style.padding = '8px 16px 2px'; h.textContent = 'Library'; $('#nav').append(h); }
+  $('#nav').append(n);
+}
+const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
+const btn = (label, fn, cls = 'btn', ic) => { const b = el('button', cls, label); if (ic) b.prepend(icon(ic)); b.onclick = fn; return b; };
+let cfg, items = [], view = location.hash === '#games' ? 'games' : 'movies', sel, genre = 'Semua', sort = 'new', run = 0;
+const LABEL = { matched: 'Matched', review: 'Review', unmatched: 'Unmatched' };
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'X-GAL': '1' }, body: JSON.stringify(body) } : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
+}
+const say = (t) => { $('#msg').textContent = t; };
+const data = (it) => (it.meta && it.meta.data) || {};
+const title = (it) => data(it).title || it.name;
+const status = (it) => (it.meta ? it.meta.status : 'unmatched');
+const poster = (it, cls = 'pos') => { const p = el('div', cls), u = data(it).poster; if (!u) { p.append(icon(view, 38)); return p; } p.style.backgroundImage = 'url("' + u.replace(/"/g, '%22') + '")'; return p; };
+const file = (it) => '/api/lib/file?c=' + view + '&m=' + it.id;
+const play = (it) => open((box) => { const v = el('video'); v.controls = v.autoplay = true; v.src = file(it); box.append(v); });
+const dl = (it, cls, label) => { const a = el('a', cls, label); a.prepend(icon('down')); a.href = file(it); return a; };
+function card(it) {
+  const c = el('button', 'card' + (sel === it.id ? ' sel' : '')), t = el('div', 't'), d = data(it);
+  t.append(el('b', '', title(it)), el('small', '', it.episodes ? 'S' + it.season + ' · ' + it.episodes.length + ' episode' : status(it) === 'matched' ? [d.rating ? '★ ' + d.rating : '', d.year].filter(Boolean).join(' · ') : LABEL[status(it)]));
+  c.append(poster(it), t); c.onclick = () => { sel = it.id; render(); $('#lib').scrollTop = 0; };
+  return c;
+}
+function hero(it) {
+  const h = el('div', 'hero'), box = el('div'), d = data(it), acts = el('div', 'acts'), art = d.backdrop || d.poster;
+  if (art) h.style.backgroundImage = 'url("' + art.replace(/"/g, '%22') + '")';
+  box.append(el('span', 'st ' + status(it), LABEL[status(it)]), el('h1', '', title(it)),
+    el('div', 'info', [d.year, (d.genres || []).join(' · '), d.runtime ? d.runtime + ' menit' : '', d.rating ? d.rating + '/10' : '', (it.size / 1073741824).toFixed(2) + ' GB'].filter(Boolean).join('  |  ')),
+    el('p', '', d.overview || 'Belum ada deskripsi.'));
+  for (const [k, v] of Object.entries(d.info || {})) if (v) box.append(el('div', 'info', k + ': ' + v));
+  if (view === 'movies') acts.append(btn(it.episodes ? 'Play episode ' + it.episodes[0].n : 'Play', () => play(it.episodes ? it.episodes[0] : it), 'btn primary', 'play'));
+  if (!it.episodes) acts.append(dl(it, 'btn' + (view === 'games' ? ' primary' : ''), 'Download'));
+  acts.append(btn(status(it) === 'review' ? 'Pilih judul' : 'Ubah info', () => edit(it), 'btn', 'edit'));
+  box.append(acts); h.append(box); return h;
+}
+function episodes(it) {
+  const wrap = el('div', 'pad'), list = el('div', 'eps'), head = el('div', 'bar');
+  head.append(el('h2', '', 'Season ' + it.season + ' · ' + it.episodes.length + ' episode')); wrap.append(head, list);
+  for (const e of it.episodes) {
+    const row = el('div', 'ep'), name = el('span', '', 'Episode ' + e.n + ' · ' + (e.size / 1048576).toFixed(0) + ' MB'); name.title = e.name;
+    row.append(name, btn('', () => play(e), 'btn', 'play'), dl(e, 'btn', '')); list.append(row);
+  }
+  return wrap;
+}
+function open(fill) {
+  const d = $('#dlg'); d.textContent = ''; const box = el('div', 'form'); box.style.maxWidth = 'none'; fill(box);
+  d.append(box, btn('Tutup', () => d.close())); d.onclose = () => { d.textContent = ''; }; d.showModal();
+}
+async function act(url, body) {
+  say('Memproses...');
+  try { await api(url, { c: view, ...body }); $('#dlg').close(); await load(false); say(''); } catch (e) { say(e.message); alert(e.message); }
+}
+function edit(it) {
+  open((box) => {
+    if (status(it) === 'review') {
+      box.append(el('h3', '', 'Mana yang benar?'));
+      it.meta.candidates.forEach((c, n) => box.append(btn(c.title + (c.year ? ' (' + c.year + ')' : ''), () => act('/api/lib/pick', { id: it.id, n }))));
+    }
+    const q = el('input'); q.value = data(it).title || it.name;
+    const t = el('input'); t.value = title(it); const o = el('textarea'); o.value = data(it).overview || '';
+    const f = el('input'); f.type = 'file'; f.accept = 'image/*';
+    box.append(el('label', '', 'Cari ulang dengan judul'), q, btn('Cari', () => act('/api/lib/match', { id: it.id, query: q.value })),
+      el('label', '', 'Atau isi manual: judul'), t, el('label', '', 'Deskripsi'), o, el('label', '', 'Thumbnail'), f,
+      btn('Simpan manual', async () => {
+        let img = data(it).poster && data(it).poster.startsWith('data:') ? data(it).poster : '';
+        if (f.files[0]) { const b = await createImageBitmap(f.files[0]), c = el('canvas'); c.width = 400; c.height = Math.round(400 * b.height / b.width); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); img = c.toDataURL('image/jpeg', .8); }
+        act('/api/lib/manual', { id: it.id, title: t.value, overview: o.value, poster: img });
+      }, 'btn primary'));
+  });
+}
+function settings() {
+  const f = el('div', 'form'), inputs = {}, rows = {};
+  f.append(el('h2', '', 'Tempat forward'));
+  for (const [c, name] of [['movies', 'Movies'], ['games', 'Games']]) {
+    const s = rows[c] = el('select'), add = (v, t) => { const o = el('option', '', t); o.value = v; s.append(o); };
+    if (cfg.config[c]) add('keep', 'Tetap: ' + (cfg.config[c].name || 'tempat yang sama'));
+    add('same', 'Tempat yang sama dengan TicDrive'); add('new', 'Buat grup baru (Tic ' + name + ')'); add('none', 'Jangan aktifkan');
+    for (const g of cfg.chats) add('id:' + g.id, 'Grup: ' + g.name);
+    f.append(el('label', '', name), s);
+  }
+  f.append(el('h2', '', 'API metadata (opsional)'), el('p', '', 'Semua disimpan terenkripsi di komputer ini.'));
+  for (const [k, l] of [['gemini', 'Google AI (Gemini) API key'], ['tmdb', 'TMDB (API key / Read Access Token)'], ['omdb', 'OMDb (cadangan film & serial)'], ['igdb_id', 'IGDB: Twitch Client ID'], ['igdb_secret', 'IGDB: Twitch Client Secret'], ['sgdb', 'SteamGridDB API key']]) {
+    const i = inputs[k] = el('input'); i.type = 'password'; i.placeholder = cfg.keys.includes(k) ? 'Sudah tersimpan' : 'Belum diisi';
+    f.append(el('label', '', l), i);
+  }
+  f.append(el('br'), btn('Simpan', async () => {
+    const places = {}, k = {};
+    for (const c in rows) { const v = rows[c].value; places[c] = v.startsWith('id:') ? { mode: 'existing', id: Number(v.slice(3)) } : { mode: v }; }
+    for (const n in inputs) k[n] = inputs[n].value;
+    say('Menyimpan...');
+    try { await api('/api/lib/keys', k); await api('/api/lib/save', places); cfg = await api('/api/lib'); go('movies'); } catch (e) { say(e.message); }
+  }, 'btn primary'), el('p', 'info', 'Produk ini memakai TMDB API tetapi tidak didukung atau disertifikasi oleh TMDB. Data game dari IGDB.com.'));
+  return f;
+}
+function render() {
+  const lib = $('#lib'); lib.textContent = ''; lib.className = 'lib ' + view;
+  document.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
+  if (view === 'set') return lib.append(settings());
+  if (!items.length) return lib.append(el('p', 'pad', cfg.config[view] ? 'Belum ada file. Forward file atau media ke tempat yang dipilih.' : 'Belum diaktifkan. Buka Pengaturan.'));
+  const cur = items.find((i) => i.id === sel) || items[0]; sel = cur.id;
+  const find = $('#q').value.toLowerCase(), cats = [...new Set(items.flatMap((i) => data(i).genres || []))].sort();
+  const of = (g) => items.filter((i) => (g === 'Review' || g === 'Unmatched') ? LABEL[status(i)] === g : (data(i).genres || []).includes(g));
+  const chips = el('div', 'chips');
+  for (const g of ['Semua', ...cats, ...['Review', 'Unmatched'].filter((x) => of(x).length)]) chips.append(btn(g, () => { genre = g; render(); }, 'chip' + (g === genre ? ' on' : '')));
+  const section = (name, list, cls, cat) => {
+    const w = el('div', 'pad'), head = el('div', 'bar'), box = el('div', cls); head.append(el('h2', '', name));
+    if (cat) head.append(btn('Lihat semua', () => { genre = cat; render(); $('#lib').scrollTop = 0; }, 'seeall'));
+    box.append(...list.map(card)); w.append(head, box); return w;
+  };
+  lib.append(hero(cur), chips);
+  if (cur.episodes) lib.append(episodes(cur));
+  if (find) return lib.append(section('Hasil pencarian', items.filter((i) => (title(i) + i.name + (i.episodes || []).map((e) => e.name).join(' ')).toLowerCase().includes(find)), 'grid'));
+  if (genre !== 'Semua') return lib.append(section(genre, of(genre), 'grid'));
+  lib.append(section('Baru ditambahkan', items.slice(0, 15), 'strip'));
+  for (const g of cats) lib.append(section(g, of(g), 'strip', g));
+  lib.append(section(view === 'games' ? 'Semua Game' : 'Semua Film & Serial', items, 'grid'));
+}
+async function load(auto = true) {
+  if (view === 'set') return render();
+  const at = view, mine = ++run; say('Memuat...');
+  try {
+    const r = await api('/api/lib/items?c=' + at); if (mine !== run) return;
+    items = r.items; $('[data-v="' + at + '"] b').textContent = items.length; render(); say('');
+    if (!auto) return;
+    const todo = items.filter((i) => !i.meta);
+    for (const [n, it] of todo.entries()) {
+      say('Mencocokkan ' + (n + 1) + '/' + todo.length);
+      try { await api('/api/lib/match', { c: at, id: it.id }); }
+      catch (e) {
+        if (!/429/.test(e.message)) throw e;
+        say('Batas Gemini, menunggu 40 detik...'); await new Promise((r) => setTimeout(r, 40000));
+        await api('/api/lib/match', { c: at, id: it.id });
+      }
+      if (mine !== run) return;
+    }
+    if (todo.length) load(false);
+  } catch (e) { say(e.message); }
+}
+function go(v) { view = v; sel = null; genre = 'Semua'; items = []; run++; say(''); $('#lib').textContent = ''; location.hash = v; load(); }
+document.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => go(b.dataset.v); });
+$('#q').oninput = () => { if (view !== 'set') render(); };
+fetch('/api/list?path=/').then((r) => r.json()).then((j) => { $('#used').textContent = (j.used / 1073741824).toFixed(1) + ' GB terpakai'; }).catch(() => {});
+api('/api/lib').then((j) => { cfg = j; Object.keys(j.config).length ? load() : go('set'); }).catch((e) => say(e.message));
+</script></html>

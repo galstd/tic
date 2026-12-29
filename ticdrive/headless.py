@@ -90,18 +90,20 @@ class Telegram(tgdrive.Telegram):
 def main():
     tgdrive.DATA.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.WARNING)
-    index = tgdrive.Index(Telegram())
+    tg = Telegram()
+    index = tgdrive.Index(tg)
     index.purge_expired()
     dav = tgdrive.make_server(index, cfg["key"]); dav.prepare()
     threading.Thread(target=dav.serve, daemon=True).start()
 
-    import base64
+    import base64, library
     web.auth = lambda: "Basic " + base64.b64encode(f"tgdrive:{cfg['key']}".encode()).decode()
     state, lock = {"busy": 0, "last": time.time()}, threading.Lock()
     route, guard = web.Handler.route, web.Handler.guard
     def tracked(self, method):
         with lock: state["busy"] += 1
-        try: route(self, method)
+        try:
+            if not library.handle(self, method, tg): route(self, method)
         finally:
             with lock: state["busy"] -= 1; state["last"] = time.time()
     def guarded(self):     # hanya tampilan milik Tic yang boleh mengakses

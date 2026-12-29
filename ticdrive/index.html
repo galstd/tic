@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>GAL Drive</title>
+<title>TicDrive</title>
 <link rel="icon" href="/tic-drive.png">
 <style>
 :root{
@@ -220,10 +220,11 @@ button.ava:hover{border-color:var(--tint)}
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><img src="/tic-drive.png" alt=""><span class="dname">GAL Drive</span></div>
+    <div class="brand"><img src="/tic-drive.png" alt=""><span class="dname">TicDrive</span></div>
     <nav id="nav"></nav>
     <div class="store"><h4>Storage</h4><div class="sbar"><i id="sfill"></i></div><div class="sline"><span id="stxt">…</span><b id="spct"></b></div></div>
-    <div class="studio"><div class="logo" id="logo2"></div><div><b class="dname">GAL Drive</b><small>Made with purpose. © 2026</small></div></div>
+    <div class="mascot"></div>
+    <div class="studio"><div class="logo" id="logo2"></div><div><b class="dname">TicDrive</b><small>Made with Love.</small></div></div>
   </aside>
   <div class="main">
     <header class="top">
@@ -322,7 +323,7 @@ const fshort = t => t ? new Date(t * 1000).toLocaleDateString('id-ID', {day: 'nu
 async function api(url, opt = {}) {
   let r;
   try { r = await fetch(url, {...opt, headers: {'X-GAL': '1', ...(opt.headers || {})}}); }
-  catch (e) { throw new Error('Server web GALDRIVE tidak merespons'); }
+  catch (e) { throw new Error('Server web TICDRIVE tidak merespons'); }
   let j = {};
   try { j = await r.json(); } catch (e) {}
   if (!r.ok) throw new Error(j.error || 'Kesalahan ' + r.status);
@@ -341,7 +342,7 @@ const PAGE = 100, TW = 288, IMG_MAX = 8 * 1048576, MAXJ = 4;
 let cur = '/', items = [], meta = new Map(), sel = new Set(), last = null, page = 0, view = 'grid', thumbMode = 'all';
 const thumbMeta = new Map();
 const updTstSafe = () => updTst();
-let route = {name: 'home'}, data = null, stars = new Set(), sortKey = 'name', typeF = 'all', picked = false, closed = false, userName = 'Galang';
+let route = {name: 'home'}, data = null, stars = new Set(), sortKey = 'name', typeF = 'all', picked = false, closed = false, userName = 'User';
 try { view = localStorage.getItem('gal-view') === 'list' ? 'list' : 'grid'; userName = localStorage.getItem('gal-name') || userName; } catch (e) {}
 /* ============ CACHE (IndexedDB) ============
    - thumbnail kecil per file  -> DB "galdrive"
@@ -602,11 +603,11 @@ const ago = t => {
 
 $('#logo2').innerHTML = ico('spark', 16);
 $('#iSearch').innerHTML = ico('search', 19); $('#bBell').innerHTML = ico('bell', 21);
-$('#nav').innerHTML = NAV.map(([id, ic, label]) => `<button class="navi" data-go="${id}" title="${label}">${ico(ic, 21)}<span>${label}</span></button>`).join('');
+$('#nav').innerHTML = NAV.map(([id, ic, label]) => `<button class="navi" data-go="${id}" title="${label}">${ico(ic, 21)}<span>${label}</span></button>` + (id === 'starred' ? `<a class="navi lbnav" href="#movies" title="Library">${svg('<path d="M4 4v16M9 4v16"/><path d="m13 5 4-1 4 15-4 1z"/>', 21)}<span>Library</span></a>` : '')).join('');
 let ui = {banner: 0, avatar: 0};
 function applyUI() {
   userName = ui.user || userName;
-  const drive = ui.drive || 'GAL Drive';
+  const drive = ui.drive || 'TicDrive';
   document.title = drive;
   document.querySelectorAll('.dname').forEach(el => { el.textContent = drive; el.title = drive; });
   $('#ava').textContent = userName[0].toUpperCase();
@@ -1052,7 +1053,7 @@ $('#pickImg').onchange = async e => {
 $('#ava').onclick = e => {
   e.stopPropagation(); $('#notif').hidden = true;
   const r = e.currentTarget.getBoundingClientRect();
-  const m = [['Ganti nama kamu', () => changeText('user', 'Nama kamu', userName)], ['Ganti nama drive', () => changeText('drive', 'Nama drive', ui.drive || 'GAL Drive')], '-',
+  const m = [['Ganti nama kamu', () => changeText('user', 'Nama kamu', userName)], ['Ganti nama drive', () => changeText('drive', 'Nama drive', ui.drive || 'TicDrive')], '-',
     ['Ganti foto header', () => chooseImage('banner')], ['Ganti foto profil', () => chooseImage('avatar')]];
   if (ui.banner) m.push(['Header bawaan', () => setImage('banner', '')]);
   if (ui.avatar) m.push(['Hapus foto profil', () => setImage('avatar', '')]);
@@ -1155,9 +1156,10 @@ addEventListener('keydown', e => {
 
 applyUI(); load(true);
 api('/api/ui').then(async j => {
-  if (!j.user && userName !== 'Galang') j = await uiPost('/api/ui', {user: userName});   // pindahkan nama lama
+  if (!j.user && userName !== 'User') j = await uiPost('/api/ui', {user: userName});   // pindahkan nama lama
   ui = j; applyUI(); render();
 }).catch(() => {});
 </script>
+<script src="/library.js"></script>
 </body>
 </html>
